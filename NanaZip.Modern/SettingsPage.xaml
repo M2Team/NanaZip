@@ -220,10 +220,11 @@
             Header="[Working folder]"
             AccessKey="W"
             SelectedIndex="0"
-            Loading="ComboBoxLoading">
+            Loading="ComboBoxLoading"
+            SelectionChanged="WorkDirTypeChanged">
             <ComboBoxItem Content="[System temp folder]" AccessKey="S" />
             <ComboBoxItem Content="[Current]" AccessKey="C" />
-            <ComboBoxItem Content="[Specified]" />
+            <ComboBoxItem Name="WorkDirType_Specified" Content="[Specified]" />
           </ComboBox>
           <AutoSuggestBox Name="WorkDirPath" Tag="Options"
             Header="[Working folder path]"

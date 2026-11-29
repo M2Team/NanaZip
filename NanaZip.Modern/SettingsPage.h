@@ -10,6 +10,7 @@
 namespace winrt
 {
     using Windows::Foundation::IInspectable;
+    using Windows::UI::Core::CoreDispatcherPriority;
     using Windows::UI::Xaml::FrameworkElement;
     using Windows::UI::Xaml::RoutedEventArgs;
     using Windows::UI::Xaml::Controls::ToggleSwitch;
@@ -23,6 +24,7 @@ namespace winrt
     using Windows::UI::Xaml::Controls::AutoSuggestionBoxTextChangeReason;
     using Windows::UI::Xaml::Controls::AutoSuggestBoxQuerySubmittedEventArgs;
     using Windows::UI::Xaml::Visibility;
+    using Windows::UI::Xaml::Controls::ComboBoxItem;
 }
 
 namespace winrt::NanaZip::Modern::implementation
@@ -75,6 +77,10 @@ namespace winrt::NanaZip::Modern::implementation
         void ComboBoxLoading(
             winrt::FrameworkElement const& sender,
             winrt::IInspectable const& e);
+
+        void WorkDirTypeChanged(
+            winrt::IInspectable const& sender,
+            winrt::SelectionChangedEventArgs const& e);
 
         void ContextMenuListViewLoading(
             winrt::FrameworkElement const& sender,

@@ -230,6 +230,24 @@ namespace winrt::NanaZip::Modern::implementation
             });
     }
 
+    void SettingsPage::WorkDirTypeChanged(
+        winrt::IInspectable const& sender,
+        winrt::SelectionChangedEventArgs const& e)
+    {
+        UNREFERENCED_PARAMETER(e);
+        UNREFERENCED_PARAMETER(sender);
+        this->Dispatcher().RunAsync(
+            winrt::CoreDispatcherPriority::Normal,
+            [this]()
+            {
+                this->WorkDirPath().Visibility(
+                    this->WorkDirType().SelectedItem()
+                    == this->WorkDirType_Specified()
+                    ? winrt::Visibility::Visible
+                    : winrt::Visibility::Collapsed);
+            });
+    }
+
     void SettingsPage::ContextMenuListViewLoading(
         winrt::FrameworkElement const& sender,
         winrt::IInspectable const& e)
