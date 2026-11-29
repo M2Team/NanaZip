@@ -215,26 +215,30 @@
             IsOn="False"
             Loading="ToggleSwitchLoading" />
 
-          <TextBlock Text="[Temporary Directory]" />
+          <TextBlock Text="[Temporary Working Directory]" />
           <ComboBox Name="WorkDirType" Tag="Options"
-            Header="[Working folder]"
+            Header="[For removable drives]"
             AccessKey="W"
             SelectedIndex="0"
             Loading="ComboBoxLoading"
             SelectionChanged="WorkDirTypeChanged">
             <ComboBoxItem Content="[System temp folder]" AccessKey="S" />
-            <ComboBoxItem Content="[Current]" AccessKey="C" />
-            <ComboBoxItem Name="WorkDirType_Specified" Content="[Specified]" />
+            <ComboBoxItem Name="WorkDirType_Current" Content="[Folder where target located]" AccessKey="C" />
+            <ComboBoxItem Name="WorkDirType_Specified" Content="[Specified path]" />
           </ComboBox>
           <AutoSuggestBox Name="WorkDirPath" Tag="Options"
-            Header="[Working folder path]"
+            Header="[Specified path]"
             QueryIcon="More"
             Loading="AutoSuggestBoxLoading"
             QuerySubmitted="OpenFileDialogToSelectFolder" />
-          <ToggleSwitch Name="TempRemovableOnly" Tag="Options"
-            Header="[Working folder use for removable drives only]"
-            IsOn="True"
-            Loading="ToggleSwitchLoading" />
+          <ComboBox Name="TempRemovableOnly" Tag="Options"
+            Header="[For other drives]"
+            SelectedIndex="1"
+            Loading="ComboBoxLoading">
+            <ComboBoxItem Content="[Same as removable drives]" AccessKey="S" />
+            <!-- Don't use x:Bind, Binding isn't generated code by XamlCompiler. -->
+            <ComboBoxItem Content="{Binding ElementName=WorkDirType_Current, Path=Content, Mode=OneTime}" AccessKey="C" />
+          </ComboBox>
 
         </StackPanel>
       </ScrollViewer>
