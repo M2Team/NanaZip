@@ -56,6 +56,7 @@ namespace NanaZip::Core::Extensions
         std::unique_ptr<ZSTD_CCtx, ZstdDeleter> m_Context;
         std::vector<BYTE> m_InBuffer;
         std::vector<BYTE> m_OutBuffer;
-        ULONGLONG m_ExpectedDataSize = 0;
+        ULONGLONG m_ExpectedDataSize = UINT64_MAX;
+        int m_NumWorkers = 0;
     };
 }
