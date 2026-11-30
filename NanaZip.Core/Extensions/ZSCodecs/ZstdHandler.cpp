@@ -270,7 +270,10 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
 static HRESULT UpdateArchive(
     UInt64 unpackSize,
     ISequentialOutStream *outStream,
-    const CProps &props,
+    // **************** NanaZip Modification Start ****************
+    // const CProps &props,
+    const CSingleMethodProps &props,
+    // **************** NanaZip Modification End ****************
     IArchiveUpdateCallback *updateCallback)
 {
   RINOK(updateCallback->SetTotal(unpackSize));
@@ -299,6 +302,10 @@ static HRESULT UpdateArchive(
     &UnpackSizePropId,
     &UnpackSizeProp,
     1));
+#ifndef Z7_ST
+  CMyComPtr<ICompressSetCoderMt> CoderMt = encoderSpec;
+  RINOK(CoderMt->SetNumberOfThreads(props._numThreads));
+#endif
   // **************** NanaZip Modification End ****************
   CMyComPtr<ICompressCoder> encoder = encoderSpec;
   RINOK(props.SetCoderProps(encoderSpec, NULL));

@@ -218,19 +218,32 @@ namespace NanaZip::Core::Extensions
             return E_OUTOFMEMORY;
         }
 
+        ULONGLONG ExpectedDataSize = InSize ? *InSize : this->m_ExpectedDataSize;
+        this->m_ExpectedDataSize = UINT64_MAX;
+
         Result = ZSTD_CCtx_reset(this->m_Context.get(), ZSTD_reset_session_only);
         if (ZSTD_isError(Result))
         {
             return ZstdResultToHRESULT(Result);
         }
 
-        if (this->m_ExpectedDataSize <
-            static_cast<ULONGLONG>(ZSTD_SRCSIZEHINT_MAX))
+        // Match libzstd's ZSTDMT_JOBSIZE_MIN (512 KiB), which only checks
+        // pledged size and not ZSTD_c_srcSizeHint.
+        Result = ZSTD_CCtx_setParameter(
+            this->m_Context.get(),
+            ZSTD_c_nbWorkers,
+            ExpectedDataSize <= 512ULL * 1024 ? 0 : this->m_NumWorkers);
+        if (ZSTD_isError(Result))
+        {
+            return ZstdResultToHRESULT(Result);
+        }
+
+        if (ExpectedDataSize <= static_cast<ULONGLONG>(ZSTD_SRCSIZEHINT_MAX))
         {
             ZSTD_CCtx_setParameter(
                 this->m_Context.get(),
                 ZSTD_c_srcSizeHint,
-                this->m_ExpectedDataSize);
+                static_cast<int>(ExpectedDataSize));
         }
         else
         {
@@ -314,16 +327,24 @@ namespace NanaZip::Core::Extensions
             return E_FAIL;
         }
 
-        int Value = ClampValueToInt(static_cast<ULONG>(NumThreads));
+        int Value = 0;
+        if (NumThreads > 1)
+        {
+            Value = ClampValueToInt(static_cast<ULONG>(NumThreads));
+        }
 
         static const ZSTD_bounds Bounds = ZSTD_cParam_getBounds(
             ZSTD_c_nbWorkers);
-        ClampZstdParameter(Bounds, Value);
+        Value = ClampZstdParameter(Bounds, Value);
 
         std::size_t Result = ZSTD_CCtx_setParameter(
             this->m_Context.get(),
             ZSTD_c_nbWorkers,
             Value);
+        if (!ZSTD_isError(Result))
+        {
+            this->m_NumWorkers = Value;
+        }
         return ZstdResultToHRESULT(Result);
     }
 
@@ -392,7 +413,7 @@ namespace NanaZip::Core::Extensions
 
                 static const ZSTD_bounds Bounds = ZSTD_cParam_getBounds(
                     ZSTD_c_jobSize);
-                ClampZstdParameter(Bounds, Value);
+                Value = ClampZstdParameter(Bounds, Value);
 
                 Result = ZSTD_CCtx_setParameter(
                     this->m_Context.get(),
@@ -470,13 +491,13 @@ namespace NanaZip::Core::Extensions
                 case NCoderPropID::kExpectedDataSize:
                     if (VT_UI8 != Props[Index].vt)
                     {
-                        return S_OK;
+                        break;
                     }
                     this->m_ExpectedDataSize = Props[Index].uhVal.QuadPart;
                     break;
 
                 default:
-                    return S_OK;
+                    break;
             }
         }
 

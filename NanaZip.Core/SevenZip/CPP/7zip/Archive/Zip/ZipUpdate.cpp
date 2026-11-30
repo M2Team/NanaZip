@@ -1173,6 +1173,23 @@ static HRESULT Update2(
           numFilesToCompress, numBytesToCompress);
     }
     */
+    // **************** NanaZip Modification Start ****************
+    else if (method == NFileHeader::NCompressionMethod::kZstd)
+    {
+      const int numZstdThreads = oneMethodMain->Get_NumThreads();
+      if (numZstdThreads >= 0)
+      {
+        if (numZstdThreads > 1)
+          numThreads /= (UInt32)numZstdThreads;
+      }
+      else if (numZipThreads_limit != 0 && numThreads > numZipThreads_limit)
+      {
+        const UInt32 perCoderThreads = numThreads / numZipThreads_limit;
+        if (perCoderThreads > 1)
+          oneMethodMain->AddProp_NumThreads(perCoderThreads);
+      }
+    }
+    // **************** NanaZip Modification End ****************
     else if (
            method == NFileHeader::NCompressionMethod::kDeflate
         || method == NFileHeader::NCompressionMethod::kDeflate64
