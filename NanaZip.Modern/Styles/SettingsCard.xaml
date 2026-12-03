@@ -83,4 +83,8 @@
   <Thickness x:Key="ClickableSettingsExpanderItemPadding">58,8,16,8</Thickness>
   <x:Double x:Key="SettingsExpanderChevronFontSize">16</x:Double>
 
+  <Thickness x:Key="SettingsCardPaddingSmall">24,16</Thickness>
+  <x:Double x:Key="SettingsCardMinHeightSmall">52</x:Double>
+  <x:Double x:Key="SettingsCardTextBoxMinHeightSmall">64</x:Double>
+  <x:Double x:Key="SettingsExpanderItemMinHeightSmall">36</x:Double>
 </ResourceDictionary>

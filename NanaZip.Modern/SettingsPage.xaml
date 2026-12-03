@@ -23,6 +23,7 @@
   <Pivot Style="{StaticResource PivotTabStyle}">
     <Pivot.Resources>
       <Thickness x:Key="PivotItemMargin">0</Thickness>
+
       <Style TargetType="PivotHeaderItem" BasedOn="{StaticResource PivotTabHeaderItemStyle}" />
       <Style TargetType="TextBlock" BasedOn="{StaticResource PivotTabSubTitleStyle}" />
       <Style TargetType="StackPanel" BasedOn="{StaticResource PivotTabItemPanelStyle}" />
@@ -31,6 +32,11 @@
       <Style TargetType="AutoSuggestBox" BasedOn="{StaticResource AutoSuggestBoxCardStyle}" />
       <Style TargetType="ComboBox" BasedOn="{StaticResource ComboBoxCardStyle}" />
       <Style TargetType="ListView" BasedOn="{StaticResource ListViewCardWithExpanderStyle}" />
+
+      <StaticResource x:Key="SettingsCardPadding" ResourceKey="SettingsCardPaddingSmall" />
+      <StaticResource x:Key="SettingsCardMinHeight" ResourceKey="SettingsCardMinHeightSmall" />
+      <StaticResource x:Key="SettingsCardTextBoxMinHeight" ResourceKey="SettingsCardTextBoxMinHeightSmall" />
+      <StaticResource x:Key="SettingsExpanderItemMinHeight" ResourceKey="SettingsExpanderItemMinHeightSmall" />
     </Pivot.Resources>
 
     <!--
