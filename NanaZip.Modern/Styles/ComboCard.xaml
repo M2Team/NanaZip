@@ -9,10 +9,10 @@
   <Style x:Key="ComboBoxCardStyle" TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="Padding" Value="{StaticResource SettingsCardPadding}" />
-    <Setter Property="MinWidth" Value="{StaticResource SettingsCardMinWidth}" />
-    <Setter Property="MinHeight" Value="{StaticResource SettingsCardTextBoxMinHeight}" />
-    <Setter Property="MaxWidth" Value="{StaticResource SettingsCardMaxWidth}" />
+    <Setter Property="Padding" Value="{ThemeResource SettingsCardPadding}" />
+    <Setter Property="MinWidth" Value="{ThemeResource SettingsCardMinWidth}" />
+    <Setter Property="MinHeight" Value="{ThemeResource SettingsCardTextBoxMinHeight}" />
+    <Setter Property="MaxWidth" Value="{ThemeResource SettingsCardMaxWidth}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ComboBox">
@@ -21,13 +21,13 @@
               <Storyboard x:Key="OverlayOpeningAnimation">
                 <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="Opacity">
                   <DiscreteDoubleKeyFrame KeyTime="0:0:0" Value="0.0" />
-                  <SplineDoubleKeyFrame KeyTime="{StaticResource ControlNormalAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="1.0" />
+                  <SplineDoubleKeyFrame KeyTime="{ThemeResource ControlNormalAnimationDuration}" KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}" Value="1.0" />
                 </DoubleAnimationUsingKeyFrames>
               </Storyboard>
               <Storyboard x:Key="OverlayClosingAnimation">
                 <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="Opacity">
                   <DiscreteDoubleKeyFrame KeyTime="0:0:0" Value="1.0" />
-                  <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFastAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="0.0" />
+                  <SplineDoubleKeyFrame KeyTime="{ThemeResource ControlFastAnimationDuration}" KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}" Value="0.0" />
                 </DoubleAnimationUsingKeyFrames>
               </Storyboard>
             </Grid.Resources>
@@ -194,7 +194,7 @@
               Background="{ThemeResource SettingsCardBackground}"
               BackgroundSizing="{TemplateBinding BackgroundSizing}"
               BorderBrush="{ThemeResource SettingsCardBorderBrush}"
-              BorderThickness="{StaticResource SettingsCardBorderThickness}"
+              BorderThickness="{ThemeResource SettingsCardBorderThickness}"
               CornerRadius="{TemplateBinding CornerRadius}"
               IsHitTestVisible="False" />
 
@@ -222,7 +222,7 @@
                   x:DeferLoadStrategy="Lazy" />
                 <ContentPresenter x:Name="DescriptionPresenter"
                   Foreground="{ThemeResource SettingsCardForegroundDescription}"
-                  FontSize="{StaticResource SettingsCardDescriptionFontSize}"
+                  FontSize="{ThemeResource SettingsCardDescriptionFontSize}"
                   Content="{TemplateBinding Description}"
                   x:Load="False" />
               </StackPanel>
@@ -231,8 +231,8 @@
                 Grid.Column="2"
                 VerticalAlignment="Center"
                 Margin="0,-4"
-                MinWidth="{StaticResource SettingsCardContentMinWidth}"
-                MaxWidth="{StaticResource SettingsCardContentMaxWidth}">
+                MinWidth="{ThemeResource SettingsCardContentMinWidth}"
+                MaxWidth="{ThemeResource SettingsCardContentMaxWidth}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="38" />
@@ -244,8 +244,8 @@
                   Margin="-4"
                   Background="{ThemeResource ComboBoxBackgroundFocused}"
                   BorderBrush="{ThemeResource ComboBoxBackgroundBorderBrushFocused}"
-                  BorderThickness="{StaticResource ComboBoxBackgroundBorderThicknessFocused}"
-                  CornerRadius="{StaticResource ComboBoxHiglightBorderCornerRadius}"
+                  BorderThickness="{ThemeResource ComboBoxBackgroundBorderThicknessFocused}"
+                  CornerRadius="{ThemeResource ComboBoxHiglightBorderCornerRadius}"
                   Opacity="0" />
 
                 <Border x:Name="Background"
@@ -260,7 +260,7 @@
                   MinWidth="{ThemeResource ComboBoxThemeMinWidth}" />
 
                 <Rectangle x:Name="Pill"
-                  Style="{StaticResource ComboBoxItemPill}"
+                  Style="{ThemeResource ComboBoxItemPill}"
                   Margin="1,0,0,0"
                   Grid.Column="0"
                   Opacity="0">
@@ -303,7 +303,7 @@
                   Background="Transparent"
                   Margin="4,4,4,4"
                   Visibility="Collapsed"
-                  CornerRadius="{StaticResource ComboBoxDropDownButtonBackgroundCornerRadius}"
+                  CornerRadius="{ThemeResource ComboBoxDropDownButtonBackgroundCornerRadius}"
                   Width="30"
                   HorizontalAlignment="Right"
                   x:Load="False" />

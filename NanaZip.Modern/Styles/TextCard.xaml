@@ -11,10 +11,10 @@
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="Padding" Value="{StaticResource SettingsCardPadding}" />
-    <Setter Property="MinWidth" Value="{StaticResource SettingsCardMinWidth}" />
-    <Setter Property="MinHeight" Value="{StaticResource SettingsCardTextBoxMinHeight}" />
-    <Setter Property="MaxWidth" Value="{StaticResource SettingsCardMaxWidth}" />
+    <Setter Property="Padding" Value="{ThemeResource SettingsCardPadding}" />
+    <Setter Property="MinWidth" Value="{ThemeResource SettingsCardMinWidth}" />
+    <Setter Property="MinHeight" Value="{ThemeResource SettingsCardTextBoxMinHeight}" />
+    <Setter Property="MaxWidth" Value="{ThemeResource SettingsCardMaxWidth}" />
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
     <Setter Property="IsTabStop" Value="False" />
     <Setter Property="Template">
@@ -33,12 +33,12 @@
             <Setter Property="Foreground" Value="{ThemeResource SettingsCardForeground}" />
             <Setter Property="Background" Value="{ThemeResource SettingsCardBackground}" />
             <Setter Property="BorderBrush" Value="{ThemeResource SettingsCardBorderBrush}" />
-            <Setter Property="BorderThickness" Value="{StaticResource SettingsCardBorderThickness}" />
+            <Setter Property="BorderThickness" Value="{ThemeResource SettingsCardBorderThickness}" />
             <Setter Property="FontSize" Value="{ThemeResource SettingsCardHeaderFontSize}" />
-            <Setter Property="MinWidth" Value="{StaticResource SettingsCardMinWidth}" />
-            <Setter Property="MinHeight" Value="{StaticResource SettingsCardMinHeight}" />
-            <Setter Property="MaxWidth" Value="{StaticResource SettingsCardMaxWidth}" />
-            <Setter Property="Padding" Value="{StaticResource SettingsCardPadding}" />
+            <Setter Property="MinWidth" Value="{ThemeResource SettingsCardMinWidth}" />
+            <Setter Property="MinHeight" Value="{ThemeResource SettingsCardMinHeight}" />
+            <Setter Property="MaxWidth" Value="{ThemeResource SettingsCardMaxWidth}" />
+            <Setter Property="Padding" Value="{ThemeResource SettingsCardPadding}" />
             ...
               <Grid x:Name="LayoutRoot">
                 Background="{TemplateBinding Background}"
@@ -309,7 +309,7 @@
                     Background="{ThemeResource SettingsCardBackground}"
                     BackgroundSizing="{TemplateBinding BackgroundSizing}"
                     BorderBrush="{ThemeResource SettingsCardBorderBrush}"
-                    BorderThickness="{StaticResource SettingsCardBorderThickness}"
+                    BorderThickness="{ThemeResource SettingsCardBorderThickness}"
                     CornerRadius="{TemplateBinding CornerRadius}"
                     IsHitTestVisible="False" />
 
@@ -339,7 +339,7 @@
                         Content="{TemplateBinding Description}"
                         x:Load="False"
                         Foreground="{ThemeResource SettingsCardForegroundDescription}"
-                        FontSize="{StaticResource SettingsCardDescriptionFontSize}"
+                        FontSize="{ThemeResource SettingsCardDescriptionFontSize}"
                         AutomationProperties.AccessibilityView="Raw" />
                     </StackPanel>
 
@@ -352,7 +352,7 @@
                       VerticalAlignment="Center"
                       HorizontalAlignment="Right"
                       Margin="0,-4"
-                      MinWidth="{StaticResource SettingsCardContentMinWidth}">
+                      MinWidth="{ThemeResource SettingsCardContentMinWidth}">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -387,7 +387,7 @@
                         IsHitTestVisible="False" />
                       <Button x:Name="DeleteButton"
                         CornerRadius="{TemplateBinding CornerRadius}"
-                        Style="{StaticResource SubButtonStyle}"
+                        Style="{ThemeResource SubButtonStyle}"
                         BorderThickness="{TemplateBinding BorderThickness}"
                         Margin="2,0,4,0"
                         Padding="{ThemeResource HelperButtonThemePadding}"
@@ -403,7 +403,7 @@
                       <Button x:Name="QueryButton"
                         Grid.Column="1"
                         CornerRadius="{TemplateBinding CornerRadius}"
-                        Style="{StaticResource SubButtonStyle}"
+                        Style="{ThemeResource SubButtonStyle}"
                         BorderThickness="{TemplateBinding BorderThickness}"
                         Margin="2,0,4,0"
                         Padding="{ThemeResource HelperButtonThemePadding}"

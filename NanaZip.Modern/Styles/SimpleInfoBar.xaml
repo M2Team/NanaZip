@@ -94,10 +94,10 @@
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="MinHeight" Value="{ThemeResource InfoBarMinHeight}" />
-    <Setter Property="Padding" Value="{StaticResource InfoBarContentRootPadding}" />
+    <Setter Property="Padding" Value="{ThemeResource InfoBarContentRootPadding}" />
     <Setter Property="Foreground" Value="{ThemeResource InfoBarMessageForeground}" />
-    <Setter Property="FontWeight" Value="{StaticResource InfoBarMessageFontWeight}" />
-    <Setter Property="FontSize" Value="{StaticResource InfoBarMessageFontSize}" />
+    <Setter Property="FontWeight" Value="{ThemeResource InfoBarMessageFontWeight}" />
+    <Setter Property="FontSize" Value="{ThemeResource InfoBarMessageFontSize}" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Template">
       <Setter.Value>
@@ -118,8 +118,8 @@
             <FontIcon x:Name="IconBackground"
               Grid.Column="0"
               VerticalAlignment="Top"
-              Margin="{StaticResource InfoBarIconMargin}"
-              FontSize="{StaticResource InfoBarIconFontSize}"
+              Margin="{ThemeResource InfoBarIconMargin}"
+              FontSize="{ThemeResource InfoBarIconFontSize}"
               Glyph="{ThemeResource InfoBarIconBackgroundGlyph}"
               Foreground="{ThemeResource InfoBarWarningSeverityIconBackground}"
               FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -127,8 +127,8 @@
             <FontIcon x:Name="StandardIcon"
               Grid.Column="0"
               VerticalAlignment="Top"
-              Margin="{StaticResource InfoBarIconMargin}"
-              FontSize="{StaticResource InfoBarIconFontSize}"
+              Margin="{ThemeResource InfoBarIconMargin}"
+              FontSize="{ThemeResource InfoBarIconFontSize}"
               Glyph="{ThemeResource InfoBarWarningIconGlyph}"
               Foreground="{ThemeResource InfoBarWarningSeverityIconForeground}"
               FontFamily="{ThemeResource SymbolThemeFontFamily}" />

@@ -12,10 +12,10 @@
   <Style x:Key="ListViewCardWithExpanderStyle" TargetType="ListView">
     <Setter Property="Background" Value="{ThemeResource SettingsCardBackground}" />
     <Setter Property="BorderBrush" Value="{ThemeResource SettingsCardBorderBrush}" />
-    <Setter Property="BorderThickness" Value="{StaticResource SettingsCardBorderThickness}" />
+    <Setter Property="BorderThickness" Value="{ThemeResource SettingsCardBorderThickness}" />
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
     <Setter Property="IsTabStop" Value="False" />
-    <Setter Property="Padding" Value="{StaticResource SettingsCardPadding}" />
+    <Setter Property="Padding" Value="{ThemeResource SettingsCardPadding}" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
 
     <!-- HeaderTemplate in ItemsPresenter only support pure text.
@@ -25,7 +25,7 @@
         <DataTemplate>
           <ContentPresenter
             Content="{Binding}"
-            Padding="{StaticResource SettingsCardPadding}"
+            Padding="{ThemeResource SettingsCardPadding}"
             BorderBrush="{ThemeResource SettingsCardBorderBrush}"
             BorderThickness="0,0,0,0" />
         </DataTemplate>
@@ -40,10 +40,10 @@
         <DataTemplate>
           <ContentPresenter
             Content="{Binding}"
-            Padding="{StaticResource SettingsExpanderItemPadding}"
+            Padding="{ThemeResource SettingsExpanderItemPadding}"
             BorderBrush="{ThemeResource SettingsCardBorderBrush}"
-            BorderThickness="{StaticResource SettingsExpanderItemBorderThickness}"
-            MinHeight="{StaticResource SettingsExpanderItemMinHeight}"
+            BorderThickness="{ThemeResource SettingsExpanderItemBorderThickness}"
+            MinHeight="{ThemeResource SettingsExpanderItemMinHeight}"
             HorizontalContentAlignment="Stretch"
             VerticalContentAlignment="Center" />
         </DataTemplate>
@@ -67,7 +67,7 @@
                   <VisualState.Setters>
                     <Setter Target="ScrollViewer.Visibility" Value="Visible" />
                     <Setter Target="ExpanderFooter.Visibility" Value="Visible" />
-                    <Setter Target="ExpandCollapseChevron.Glyph" Value="{StaticResource ExpanderChevronUpGlyph}" />
+                    <Setter Target="ExpandCollapseChevron.Glyph" Value="{ThemeResource ExpanderChevronUpGlyph}" />
                   </VisualState.Setters>
                 </VisualState>
               </VisualStateGroup>
@@ -86,7 +86,7 @@
             <ToggleButton x:Name="ExpanderHeader"
               HorizontalAlignment="Stretch"
               HorizontalContentAlignment="Stretch"
-              MinHeight="{StaticResource SettingsCardMinHeight}"
+              MinHeight="{ThemeResource SettingsCardMinHeight}"
               BorderThickness="0"
               Padding="{TemplateBinding Padding}"
               Background="{TemplateBinding Background}"
@@ -197,9 +197,9 @@
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center"
                     Foreground="{ThemeResource ExpanderChevronForeground}"
-                    FontFamily="{StaticResource SymbolThemeFontFamily}"
-                    FontSize="{StaticResource SettingsExpanderChevronFontSize}"
-                    Glyph="{StaticResource ExpanderChevronDownGlyph}"
+                    FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                    FontSize="{ThemeResource SettingsExpanderChevronFontSize}"
+                    Glyph="{ThemeResource ExpanderChevronDownGlyph}"
                     IsTextScaleFactorEnabled="False"
                     IsHitTestVisible="False" />
                 </Grid>
@@ -239,10 +239,10 @@
               ContentTemplate="{TemplateBinding FooterTemplate}"
               Background="{TemplateBinding Background}"
               BackgroundSizing="OuterBorderEdge"
-              Padding="{StaticResource SettingsExpanderItemPadding}"
+              Padding="{ThemeResource SettingsExpanderItemPadding}"
               BorderBrush="{ThemeResource SettingsCardBorderBrush}"
-              BorderThickness="{StaticResource SettingsExpanderItemBorderThickness}"
-              MinHeight="{StaticResource SettingsExpanderItemMinHeight}"
+              BorderThickness="{ThemeResource SettingsExpanderItemBorderThickness}"
+              MinHeight="{ThemeResource SettingsExpanderItemMinHeight}"
               HorizontalContentAlignment="Stretch"
               VerticalContentAlignment="Center"
               Visibility="Collapsed"
@@ -256,13 +256,13 @@
   <Style x:Key="ListViewItemCardStyle_MultipleSelectionMode" TargetType="ListViewItem">
     <Setter Property="Foreground" Value="{ThemeResource SettingsCardForeground}" />
     <Setter Property="BorderBrush" Value="{ThemeResource SettingsCardBorderBrush}" />
-    <Setter Property="BorderThickness" Value="{StaticResource SettingsExpanderItemBorderThickness}" />
-    <Setter Property="Padding" Value="{StaticResource SettingsExpanderItemPadding}" />
+    <Setter Property="BorderThickness" Value="{ThemeResource SettingsExpanderItemBorderThickness}" />
+    <Setter Property="Padding" Value="{ThemeResource SettingsExpanderItemPadding}" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="HorizontalContentAlignment" Value="Left" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="MinHeight" Value="{StaticResource SettingsExpanderItemMinHeight}" />
+    <Setter Property="MinHeight" Value="{ThemeResource SettingsExpanderItemMinHeight}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListViewItem">

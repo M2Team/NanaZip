@@ -12,12 +12,12 @@
     <Setter Property="Foreground" Value="{ThemeResource SettingsCardForeground}" />
     <Setter Property="Background" Value="{ThemeResource SettingsCardBackground}" />
     <Setter Property="BorderBrush" Value="{ThemeResource SettingsCardBorderBrush}" />
-    <Setter Property="BorderThickness" Value="{StaticResource SettingsCardBorderThickness}" />
-    <Setter Property="Padding" Value="{StaticResource SettingsCardPadding}" />
-    <Setter Property="MinHeight" Value="{StaticResource SettingsCardMinHeight}" />
-    <Setter Property="MinWidth" Value="{StaticResource SettingsCardMinWidth}" />
-    <Setter Property="MaxWidth" Value="{StaticResource SettingsCardMaxWidth}" />
-    <Setter Property="FontSize" Value="{StaticResource SettingsCardHeaderFontSize}" />
+    <Setter Property="BorderThickness" Value="{ThemeResource SettingsCardBorderThickness}" />
+    <Setter Property="Padding" Value="{ThemeResource SettingsCardPadding}" />
+    <Setter Property="MinHeight" Value="{ThemeResource SettingsCardMinHeight}" />
+    <Setter Property="MinWidth" Value="{ThemeResource SettingsCardMinWidth}" />
+    <Setter Property="MaxWidth" Value="{ThemeResource SettingsCardMaxWidth}" />
+    <Setter Property="FontSize" Value="{ThemeResource SettingsCardHeaderFontSize}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ToggleSwitch">
@@ -80,8 +80,8 @@
                       Storyboard.TargetProperty="Width"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="12" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -89,8 +89,8 @@
                       Storyboard.TargetProperty="Height"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="12" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -98,8 +98,8 @@
                       Storyboard.TargetProperty="Width"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="12" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -107,8 +107,8 @@
                       Storyboard.TargetProperty="Height"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="12" />
                     </DoubleAnimationUsingKeyFrames>
                   </Storyboard>
@@ -119,14 +119,14 @@
                       Storyboard.TargetName="OuterBorder"
                       Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)">
                       <LinearColorKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                         Value="{ThemeResource ToggleSwitchStrokeOffPointerOver}" />
                     </ColorAnimationUsingKeyFrames>
                     <ColorAnimationUsingKeyFrames
                       Storyboard.TargetName="OuterBorder"
                       Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)">
                       <LinearColorKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                         Value="{ThemeResource ToggleSwitchFillOffPointerOver}" />
                     </ColorAnimationUsingKeyFrames>
                     <ObjectAnimationUsingKeyFrames
@@ -161,7 +161,7 @@
                       Storyboard.TargetName="SwitchAreaGrid"
                       Storyboard.TargetProperty="(Panel.Background).(SolidColorBrush.Color)">
                       <LinearColorKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                         Value="{ThemeResource ToggleSwitchContainerBackgroundPointerOver}" />
                     </ColorAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -169,8 +169,8 @@
                       Storyboard.TargetProperty="Width"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="14" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -178,8 +178,8 @@
                       Storyboard.TargetProperty="Height"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="14" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -187,8 +187,8 @@
                       Storyboard.TargetProperty="Width"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="14" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -196,8 +196,8 @@
                       Storyboard.TargetProperty="Height"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="14" />
                     </DoubleAnimationUsingKeyFrames>
                   </Storyboard>
@@ -214,14 +214,14 @@
                       Storyboard.TargetName="OuterBorder"
                       Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)">
                       <LinearColorKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                         Value="{ThemeResource ToggleSwitchStrokeOffPressed}" />
                     </ColorAnimationUsingKeyFrames>
                     <ColorAnimationUsingKeyFrames
                       Storyboard.TargetName="OuterBorder"
                       Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)">
                       <LinearColorKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                         Value="{ThemeResource ToggleSwitchFillOffPressed}" />
                     </ColorAnimationUsingKeyFrames>
                     <ObjectAnimationUsingKeyFrames
@@ -256,7 +256,7 @@
                       Storyboard.TargetName="SwitchAreaGrid"
                       Storyboard.TargetProperty="(Panel.Background).(SolidColorBrush.Color)">
                       <LinearColorKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                         Value="{ThemeResource ToggleSwitchContainerBackgroundPressed}" />
                     </ColorAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -264,8 +264,8 @@
                       Storyboard.TargetProperty="Width"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="17" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -273,8 +273,8 @@
                       Storyboard.TargetProperty="Height"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="14" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -282,8 +282,8 @@
                       Storyboard.TargetProperty="Width"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="17" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -291,8 +291,8 @@
                       Storyboard.TargetProperty="Height"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="14" />
                     </DoubleAnimationUsingKeyFrames>
                   </Storyboard>
@@ -338,14 +338,14 @@
                       Storyboard.TargetName="OuterBorder"
                       Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)">
                       <LinearColorKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                         Value="{ThemeResource ToggleSwitchStrokeOffDisabled}" />
                     </ColorAnimationUsingKeyFrames>
                     <ColorAnimationUsingKeyFrames
                       Storyboard.TargetName="OuterBorder"
                       Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)">
                       <LinearColorKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                         Value="{ThemeResource ToggleSwitchFillOffDisabled}" />
                     </ColorAnimationUsingKeyFrames>
                     <ObjectAnimationUsingKeyFrames
@@ -381,7 +381,7 @@
                       Storyboard.TargetName="SwitchAreaGrid"
                       Storyboard.TargetProperty="(Panel.Background).(SolidColorBrush.Color)">
                       <LinearColorKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                         Value="{ThemeResource ToggleSwitchContainerBackgroundDisabled}" />
                     </ColorAnimationUsingKeyFrames>
                     -->
@@ -390,8 +390,8 @@
                       Storyboard.TargetProperty="Width"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlNormalAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlNormalAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="12" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -399,8 +399,8 @@
                       Storyboard.TargetProperty="Height"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlNormalAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlNormalAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="12" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -408,8 +408,8 @@
                       Storyboard.TargetProperty="Width"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlNormalAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlNormalAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="12" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
@@ -417,8 +417,8 @@
                       Storyboard.TargetProperty="Height"
                       EnableDependentAnimation="True">
                       <SplineDoubleKeyFrame
-                        KeyTime="{StaticResource ControlNormalAnimationDuration}"
-                        KeySpline="{StaticResource ControlFastOutSlowInKeySpline}"
+                        KeyTime="{ThemeResource ControlNormalAnimationDuration}"
+                        KeySpline="{ThemeResource ControlFastOutSlowInKeySpline}"
                         Value="12" />
                     </DoubleAnimationUsingKeyFrames>
                   </Storyboard>
@@ -438,28 +438,28 @@
                         Storyboard.TargetName="SwitchKnobBounds"
                         Storyboard.TargetProperty="Opacity">
                         <LinearDoubleKeyFrame
-                          KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                          KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                           Value="1" />
                       </DoubleAnimationUsingKeyFrames>
                       <DoubleAnimationUsingKeyFrames
                         Storyboard.TargetName="OuterBorder"
                         Storyboard.TargetProperty="Opacity">
                         <LinearDoubleKeyFrame
-                          KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                          KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                           Value="0" />
                       </DoubleAnimationUsingKeyFrames>
                       <DoubleAnimationUsingKeyFrames
                         Storyboard.TargetName="SwitchKnobOn"
                         Storyboard.TargetProperty="Opacity">
                         <LinearDoubleKeyFrame
-                          KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                          KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                           Value="1" />
                       </DoubleAnimationUsingKeyFrames>
                       <DoubleAnimationUsingKeyFrames
                         Storyboard.TargetName="SwitchKnobOff"
                         Storyboard.TargetProperty="Opacity">
                         <LinearDoubleKeyFrame
-                          KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                          KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                           Value="0" />
                       </DoubleAnimationUsingKeyFrames>
                     </Storyboard>
@@ -504,21 +504,21 @@
                         Storyboard.TargetName="SwitchKnobBounds"
                         Storyboard.TargetProperty="Opacity">
                         <LinearDoubleKeyFrame
-                          KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                          KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                           Value="0" />
                       </DoubleAnimationUsingKeyFrames>
                       <DoubleAnimationUsingKeyFrames
                         Storyboard.TargetName="SwitchKnobOn"
                         Storyboard.TargetProperty="Opacity">
                         <LinearDoubleKeyFrame
-                          KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                          KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                           Value="0" />
                       </DoubleAnimationUsingKeyFrames>
                       <DoubleAnimationUsingKeyFrames
                         Storyboard.TargetName="SwitchKnobOff"
                         Storyboard.TargetProperty="Opacity">
                         <LinearDoubleKeyFrame
-                          KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                          KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                           Value="1" />
                       </DoubleAnimationUsingKeyFrames>
                     </Storyboard>
@@ -545,28 +545,28 @@
                         Storyboard.TargetName="SwitchKnobBounds"
                         Storyboard.TargetProperty="Opacity">
                         <LinearDoubleKeyFrame
-                          KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                          KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                           Value="1" />
                       </DoubleAnimationUsingKeyFrames>
                       <DoubleAnimationUsingKeyFrames
                         Storyboard.TargetName="OuterBorder"
                         Storyboard.TargetProperty="Opacity">
                         <LinearDoubleKeyFrame
-                          KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                          KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                           Value="0" />
                       </DoubleAnimationUsingKeyFrames>
                       <DoubleAnimationUsingKeyFrames
                         Storyboard.TargetName="SwitchKnobOn"
                         Storyboard.TargetProperty="Opacity">
                         <LinearDoubleKeyFrame
-                          KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                          KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                           Value="1" />
                       </DoubleAnimationUsingKeyFrames>
                       <DoubleAnimationUsingKeyFrames
                         Storyboard.TargetName="SwitchKnobOff"
                         Storyboard.TargetProperty="Opacity">
                         <LinearDoubleKeyFrame
-                          KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                          KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                           Value="0" />
                       </DoubleAnimationUsingKeyFrames>
                     </Storyboard>
@@ -585,28 +585,28 @@
                       Storyboard.TargetName="SwitchKnobBounds"
                       Storyboard.TargetProperty="Opacity">
                       <LinearDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                         Value="1" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
                       Storyboard.TargetName="OuterBorder"
                       Storyboard.TargetProperty="Opacity">
                       <LinearDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                         Value="0" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
                       Storyboard.TargetName="SwitchKnobOn"
                       Storyboard.TargetProperty="Opacity">
                       <LinearDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                         Value="1" />
                     </DoubleAnimationUsingKeyFrames>
                     <DoubleAnimationUsingKeyFrames
                       Storyboard.TargetName="SwitchKnobOff"
                       Storyboard.TargetProperty="Opacity">
                       <LinearDoubleKeyFrame
-                        KeyTime="{StaticResource ControlFasterAnimationDuration}"
+                        KeyTime="{ThemeResource ControlFasterAnimationDuration}"
                         Value="0" />
                     </DoubleAnimationUsingKeyFrames>
                   </Storyboard>

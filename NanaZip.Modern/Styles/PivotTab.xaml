@@ -46,7 +46,7 @@
               VerticalSnapPointsType="None"
               VerticalContentAlignment="Stretch"
               ZoomMode="Disabled"
-              Template="{StaticResource ScrollViewerScrollBarlessTemplate}"
+              Template="{ThemeResource ScrollViewerScrollBarlessTemplate}"
               BringIntoViewOnFocusChange="False">
               <PivotPanel x:Name="Panel" VerticalAlignment="Stretch">
                 <Grid x:Name="PivotLayoutElement">
@@ -69,7 +69,7 @@
                     VerticalAlignment="Stretch" />
                   <ScrollViewer x:Name="HeaderClipper"
                     Grid.Column="1"
-                    UseSystemFocusVisuals="{StaticResource UseSystemFocusVisuals}"
+                    UseSystemFocusVisuals="{ThemeResource UseSystemFocusVisuals}"
                     HorizontalScrollMode="Auto"
                     VerticalScrollMode="Disabled"
                     HorizontalScrollBarVisibility="Auto"
@@ -95,7 +95,7 @@
                     VerticalAlignment="Stretch" />
                   <Border
                     BorderBrush="{ThemeResource SettingsCardBorderBrush}"
-                    BorderThickness="{StaticResource SettingsExpanderItemBorderThickness}"
+                    BorderThickness="{ThemeResource SettingsExpanderItemBorderThickness}"
                     Grid.Row="1"
                     Grid.ColumnSpan="3">
                     <ItemsPresenter x:Name="PivotItemPresenter">
@@ -126,12 +126,12 @@
 
   <Style x:Key="PivotTabSubTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource BaseTextBlockStyle}">
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Margin" Value="{StaticResource PivotTabSubTitleMargin}" />
+    <Setter Property="Margin" Value="{ThemeResource PivotTabSubTitleMargin}" />
   </Style>
 
   <Style x:Key="PivotTabItemPanelStyle" TargetType="StackPanel">
     <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="Spacing" Value="{StaticResource SettingsCardSpacing}" />
+    <Setter Property="Spacing" Value="{ThemeResource SettingsCardSpacing}" />
     <Setter Property="Padding" Value="24,0,24,24" />
   </Style>
 

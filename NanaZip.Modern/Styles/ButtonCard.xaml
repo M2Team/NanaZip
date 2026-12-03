@@ -11,14 +11,14 @@
     <Setter Property="Foreground" Value="{ThemeResource SettingsCardForeground}" />
     <Setter Property="BorderBrush" Value="{ThemeResource SettingsCardBorderBrush}" />
     <Setter Property="BorderThickness" Value="{ThemeResource SettingsCardBorderThickness}" />
-    <Setter Property="Padding" Value="{StaticResource SettingsCardPadding}" />
+    <Setter Property="Padding" Value="{ThemeResource SettingsCardPadding}" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="HorizontalContentAlignment" Value="Left" />
     <Setter Property="FontSize" Value="{ThemeResource SettingsCardHeaderFontSize}" />
-    <Setter Property="MinWidth" Value="{StaticResource SettingsCardMinWidth}" />
-    <Setter Property="MinHeight" Value="{StaticResource SettingsCardMinHeight}" />
-    <Setter Property="MaxWidth" Value="{StaticResource SettingsCardMaxWidth}" />
+    <Setter Property="MinWidth" Value="{ThemeResource SettingsCardMinWidth}" />
+    <Setter Property="MinHeight" Value="{ThemeResource SettingsCardMinHeight}" />
+    <Setter Property="MaxWidth" Value="{ThemeResource SettingsCardMaxWidth}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
@@ -50,7 +50,7 @@
                 <FontIcon
                   Grid.Column="2"
                   Glyph="&#xE8A7;"
-                  FontSize="{StaticResource SettingsCardHeaderFontSize}"
+                  FontSize="{ThemeResource SettingsCardHeaderFontSize}"
                   HorizontalAlignment="Right"
                   IsTextScaleFactorEnabled="False" />
               </Grid>
