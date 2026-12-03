@@ -13,6 +13,7 @@
     <Setter Property="Background" Value="{ThemeResource SettingsCardBackground}" />
     <Setter Property="BorderBrush" Value="{ThemeResource SettingsCardBorderBrush}" />
     <Setter Property="BorderThickness" Value="{StaticResource SettingsCardBorderThickness}" />
+    <Setter Property="Padding" Value="{StaticResource SettingsCardPadding}" />
     <Setter Property="MinHeight" Value="{StaticResource SettingsCardMinHeight}" />
     <Setter Property="MinWidth" Value="{StaticResource SettingsCardMinWidth}" />
     <Setter Property="MaxWidth" Value="{StaticResource SettingsCardMaxWidth}" />
@@ -659,7 +660,7 @@
               CornerRadius="{TemplateBinding CornerRadius}"
               IsHitTestVisible="False" />
 
-            <Grid Margin="{StaticResource SettingsCardPadding}">
+            <Grid Margin="{TemplateBinding Padding}">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="16" MaxWidth="16" />

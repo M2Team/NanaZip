@@ -11,6 +11,7 @@
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="{StaticResource SettingsCardPadding}" />
     <Setter Property="MinWidth" Value="{StaticResource SettingsCardMinWidth}" />
     <Setter Property="MinHeight" Value="{StaticResource SettingsCardTextBoxMinHeight}" />
     <Setter Property="MaxWidth" Value="{StaticResource SettingsCardMaxWidth}" />
@@ -76,7 +77,8 @@
               Margin="0"
               DesiredCandidateWindowAlignment="BottomEdge"
               UseSystemFocusVisuals="{ThemeResource IsApplicationFocusVisualKindReveal}"
-              CornerRadius="{ThemeResource ControlCornerRadius}" />
+              CornerRadius="{ThemeResource ControlCornerRadius}"
+              Padding="{TemplateBinding Padding}" />
 
             <Popup x:Name="SuggestionsPopup">
               <Border x:Name="SuggestionsContainer"
@@ -312,7 +314,7 @@
                     IsHitTestVisible="False" />
 
                   <Grid
-                    Padding="{StaticResource SettingsCardPadding}">
+                    Padding="{TemplateBinding Padding}">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="Auto" />
                       <ColumnDefinition Width="16" MaxWidth="16" />
@@ -349,6 +351,7 @@
                       CornerRadius="{TemplateBinding CornerRadius}"
                       VerticalAlignment="Center"
                       HorizontalAlignment="Right"
+                      Margin="0,-4"
                       MinWidth="{StaticResource SettingsCardContentMinWidth}">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -366,7 +369,7 @@
                         VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                         HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                         Margin="{TemplateBinding BorderThickness}"
-                        Padding="{TemplateBinding Padding}"
+                        Padding="{ThemeResource TextControlThemePadding}"
                         IsTabStop="False"
                         AutomationProperties.AccessibilityView="Raw"
                         ZoomMode="Disabled"
@@ -375,7 +378,7 @@
                       <ContentControl x:Name="PlaceholderTextContentPresenter"
                         Foreground="{ThemeResource TextControlPlaceholderForeground}"
                         Margin="{TemplateBinding BorderThickness}"
-                        Padding="{TemplateBinding Padding}"
+                        Padding="{ThemeResource TextControlThemePadding}"
                         IsTabStop="False"
                         Grid.Column="0"
                         VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"

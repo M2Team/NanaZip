@@ -6,12 +6,17 @@
     <ResourceDictionary Source="ms-appx:///NanaZip.Modern/Styles/SettingsCard.xaml" />
   </ResourceDictionary.MergedDictionaries>
 
+  <x:String x:Key="ExpanderChevronUpGlyph">&#xE70E;</x:String>
+  <x:String x:Key="ExpanderChevronDownGlyph">&#xE70D;</x:String>
+
   <Style x:Key="ListViewCardWithExpanderStyle" TargetType="ListView">
     <Setter Property="Background" Value="{ThemeResource SettingsCardBackground}" />
     <Setter Property="BorderBrush" Value="{ThemeResource SettingsCardBorderBrush}" />
     <Setter Property="BorderThickness" Value="{StaticResource SettingsCardBorderThickness}" />
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
     <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="Padding" Value="{StaticResource SettingsCardPadding}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
 
     <!-- HeaderTemplate in ItemsPresenter only support pure text.
          If want use control as header's content like Expander, please use ExpanderHeader.
@@ -57,7 +62,7 @@
               <VisualStateGroup x:Name="ExpandStates">
                 <VisualState x:Name="ExpandUp">
                   <VisualState.StateTriggers>
-                    <StateTrigger IsActive="{Binding IsChecked, ElementName=ExpanderHeaderToggle}" />
+                    <StateTrigger IsActive="{Binding IsChecked, ElementName=ExpanderHeader}" />
                   </VisualState.StateTriggers>
                   <VisualState.Setters>
                     <Setter Target="ScrollViewer.Visibility" Value="Visible" />
@@ -78,117 +83,128 @@
               -->
             </VisualStateManager.VisualStateGroups>
 
-            <Grid x:Name="ExpanderHeader">
-              <ToggleButton x:Name="ExpanderHeaderToggle"
-                Content="{TemplateBinding Header}"
-                ContentTemplate="{TemplateBinding HeaderTemplate}"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Left"
-                MinHeight="{StaticResource SettingsCardMinHeight}"
-                BorderThickness="0"
-                Padding="{StaticResource SettingsExpanderHeaderPadding}"
-                Background="{TemplateBinding Background}"
-                CornerRadius="0"
-                IsTabStop="True">
+            <ToggleButton x:Name="ExpanderHeader"
+              HorizontalAlignment="Stretch"
+              HorizontalContentAlignment="Stretch"
+              MinHeight="{StaticResource SettingsCardMinHeight}"
+              BorderThickness="0"
+              Padding="{TemplateBinding Padding}"
+              Background="{TemplateBinding Background}"
+              CornerRadius="0"
+              IsTabStop="True">
 
-                <ToggleButton.Resources>
-                  <ResourceDictionary>
-                    <ResourceDictionary.ThemeDictionaries>
-                      <ResourceDictionary x:Key="Default">
-                        <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SettingsCardBackground" />
-                        <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SettingsCardBackgroundPointerOver" />
-                        <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SettingsCardBackgroundPressed" />
-                        <StaticResource x:Key="ToggleButtonBackgroundDisabled" ResourceKey="SettingsCardBackgroundDisabled" />
-                        <StaticResource x:Key="ToggleButtonForeground" ResourceKey="SettingsCardForeground" />
-                        <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="SettingsCardForegroundPointerOver" />
-                        <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="SettingsCardForegroundPressed" />
-                        <StaticResource x:Key="ToggleButtonForegroundDisabled" ResourceKey="SettingsCardForegroundDisabled" />
-                        <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SettingsCardBorderBrush" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SettingsCardBorderBrushPointerOver" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SettingsCardBorderBrushPressed" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="SettingsCardBorderBrushDisabled" />
-                        <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SettingsCardBackground" />
-                        <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SettingsCardBackgroundPointerOver" />
-                        <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SettingsCardBackgroundPressed" />
-                        <StaticResource x:Key="ToggleButtonBackgroundCheckedDisabled" ResourceKey="SettingsCardBackgroundDisabled" />
-                        <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="SettingsCardForeground" />
-                        <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="SettingsCardForegroundPointerOver" />
-                        <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="SettingsCardForegroundPressed" />
-                        <StaticResource x:Key="ToggleButtonForegroundCheckedDisabled" ResourceKey="SettingsCardForegroundDisabled" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="SettingsCardBorderBrush" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="SettingsCardBorderBrushPointerOver" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="SettingsCardBorderBrushPressed" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedDisabled" ResourceKey="SettingsCardBorderBrushDisabled" />
-                      </ResourceDictionary>
-                      <ResourceDictionary x:Key="Light">
-                        <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SettingsCardBackground" />
-                        <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SettingsCardBackgroundPointerOver" />
-                        <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SettingsCardBackgroundPressed" />
-                        <StaticResource x:Key="ToggleButtonBackgroundDisabled" ResourceKey="SettingsCardBackgroundDisabled" />
-                        <StaticResource x:Key="ToggleButtonForeground" ResourceKey="SettingsCardForeground" />
-                        <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="SettingsCardForegroundPointerOver" />
-                        <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="SettingsCardForegroundPressed" />
-                        <StaticResource x:Key="ToggleButtonForegroundDisabled" ResourceKey="SettingsCardForegroundDisabled" />
-                        <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SettingsCardBorderBrush" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SettingsCardBorderBrushPointerOver" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SettingsCardBorderBrushPressed" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="SettingsCardBorderBrushDisabled" />
-                        <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SettingsCardBackground" />
-                        <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SettingsCardBackgroundPointerOver" />
-                        <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SettingsCardBackgroundPressed" />
-                        <StaticResource x:Key="ToggleButtonBackgroundCheckedDisabled" ResourceKey="SettingsCardBackgroundDisabled" />
-                        <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="SettingsCardForeground" />
-                        <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="SettingsCardForegroundPointerOver" />
-                        <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="SettingsCardForegroundPressed" />
-                        <StaticResource x:Key="ToggleButtonForegroundCheckedDisabled" ResourceKey="SettingsCardForegroundDisabled" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="SettingsCardBorderBrush" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="SettingsCardBorderBrushPointerOver" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="SettingsCardBorderBrushPressed" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedDisabled" ResourceKey="SettingsCardBorderBrushDisabled" />
-                      </ResourceDictionary>
-                      <ResourceDictionary x:Key="HighContrast">
-                        <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SettingsCardBackground" />
-                        <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SettingsCardBackgroundPointerOver" />
-                        <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SettingsCardBackgroundPressed" />
-                        <StaticResource x:Key="ToggleButtonBackgroundDisabled" ResourceKey="SettingsCardBackgroundDisabled" />
-                        <StaticResource x:Key="ToggleButtonForeground" ResourceKey="SettingsCardForeground" />
-                        <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="SettingsCardForegroundPointerOver" />
-                        <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="SettingsCardForegroundPressed" />
-                        <StaticResource x:Key="ToggleButtonForegroundDisabled" ResourceKey="SettingsCardForegroundDisabled" />
-                        <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SettingsCardBorderBrush" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SettingsCardBorderBrushPointerOver" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SettingsCardBorderBrushPressed" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="SettingsCardBorderBrushDisabled" />
-                        <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SettingsCardBackground" />
-                        <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SettingsCardBackgroundPointerOver" />
-                        <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SettingsCardBackgroundPressed" />
-                        <StaticResource x:Key="ToggleButtonBackgroundCheckedDisabled" ResourceKey="SettingsCardBackgroundDisabled" />
-                        <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="SettingsCardForeground" />
-                        <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="SettingsCardForegroundPointerOver" />
-                        <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="SettingsCardForegroundPressed" />
-                        <StaticResource x:Key="ToggleButtonForegroundCheckedDisabled" ResourceKey="SettingsCardForegroundDisabled" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="SettingsCardBorderBrush" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="SettingsCardBorderBrushPointerOver" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="SettingsCardBorderBrushPressed" />
-                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedDisabled" ResourceKey="SettingsCardBorderBrushDisabled" />
-                      </ResourceDictionary>
-                    </ResourceDictionary.ThemeDictionaries>
-                  </ResourceDictionary>
-                </ToggleButton.Resources>
-              </ToggleButton>
-              
-              <FontIcon x:Name="ExpandCollapseChevron"
-                Grid.Column="1"
-                Margin="0,0,24,0"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Center"
-                Foreground="{ThemeResource ExpanderChevronForeground}"
-                FontFamily="{StaticResource SymbolThemeFontFamily}"
-                FontSize="{StaticResource SettingsExpanderChevronFontSize}"
-                Glyph="{StaticResource ExpanderChevronDownGlyph}"
-                IsTextScaleFactorEnabled="False"
-                IsHitTestVisible="False" />
-            </Grid>
+              <ToggleButton.Resources>
+                <ResourceDictionary>
+                  <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Default">
+                      <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SettingsCardBackground" />
+                      <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SettingsCardBackgroundPointerOver" />
+                      <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SettingsCardBackgroundPressed" />
+                      <StaticResource x:Key="ToggleButtonBackgroundDisabled" ResourceKey="SettingsCardBackgroundDisabled" />
+                      <StaticResource x:Key="ToggleButtonForeground" ResourceKey="SettingsCardForeground" />
+                      <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="SettingsCardForegroundPointerOver" />
+                      <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="SettingsCardForegroundPressed" />
+                      <StaticResource x:Key="ToggleButtonForegroundDisabled" ResourceKey="SettingsCardForegroundDisabled" />
+                      <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SettingsCardBorderBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SettingsCardBorderBrushPointerOver" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SettingsCardBorderBrushPressed" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="SettingsCardBorderBrushDisabled" />
+                      <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SettingsCardBackground" />
+                      <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SettingsCardBackgroundPointerOver" />
+                      <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SettingsCardBackgroundPressed" />
+                      <StaticResource x:Key="ToggleButtonBackgroundCheckedDisabled" ResourceKey="SettingsCardBackgroundDisabled" />
+                      <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="SettingsCardForeground" />
+                      <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="SettingsCardForegroundPointerOver" />
+                      <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="SettingsCardForegroundPressed" />
+                      <StaticResource x:Key="ToggleButtonForegroundCheckedDisabled" ResourceKey="SettingsCardForegroundDisabled" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="SettingsCardBorderBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="SettingsCardBorderBrushPointerOver" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="SettingsCardBorderBrushPressed" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushCheckedDisabled" ResourceKey="SettingsCardBorderBrushDisabled" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Light">
+                      <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SettingsCardBackground" />
+                      <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SettingsCardBackgroundPointerOver" />
+                      <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SettingsCardBackgroundPressed" />
+                      <StaticResource x:Key="ToggleButtonBackgroundDisabled" ResourceKey="SettingsCardBackgroundDisabled" />
+                      <StaticResource x:Key="ToggleButtonForeground" ResourceKey="SettingsCardForeground" />
+                      <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="SettingsCardForegroundPointerOver" />
+                      <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="SettingsCardForegroundPressed" />
+                      <StaticResource x:Key="ToggleButtonForegroundDisabled" ResourceKey="SettingsCardForegroundDisabled" />
+                      <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SettingsCardBorderBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SettingsCardBorderBrushPointerOver" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SettingsCardBorderBrushPressed" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="SettingsCardBorderBrushDisabled" />
+                      <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SettingsCardBackground" />
+                      <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SettingsCardBackgroundPointerOver" />
+                      <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SettingsCardBackgroundPressed" />
+                      <StaticResource x:Key="ToggleButtonBackgroundCheckedDisabled" ResourceKey="SettingsCardBackgroundDisabled" />
+                      <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="SettingsCardForeground" />
+                      <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="SettingsCardForegroundPointerOver" />
+                      <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="SettingsCardForegroundPressed" />
+                      <StaticResource x:Key="ToggleButtonForegroundCheckedDisabled" ResourceKey="SettingsCardForegroundDisabled" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="SettingsCardBorderBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="SettingsCardBorderBrushPointerOver" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="SettingsCardBorderBrushPressed" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushCheckedDisabled" ResourceKey="SettingsCardBorderBrushDisabled" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="HighContrast">
+                      <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SettingsCardBackground" />
+                      <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SettingsCardBackgroundPointerOver" />
+                      <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SettingsCardBackgroundPressed" />
+                      <StaticResource x:Key="ToggleButtonBackgroundDisabled" ResourceKey="SettingsCardBackgroundDisabled" />
+                      <StaticResource x:Key="ToggleButtonForeground" ResourceKey="SettingsCardForeground" />
+                      <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="SettingsCardForegroundPointerOver" />
+                      <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="SettingsCardForegroundPressed" />
+                      <StaticResource x:Key="ToggleButtonForegroundDisabled" ResourceKey="SettingsCardForegroundDisabled" />
+                      <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SettingsCardBorderBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SettingsCardBorderBrushPointerOver" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SettingsCardBorderBrushPressed" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="SettingsCardBorderBrushDisabled" />
+                      <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SettingsCardBackground" />
+                      <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SettingsCardBackgroundPointerOver" />
+                      <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SettingsCardBackgroundPressed" />
+                      <StaticResource x:Key="ToggleButtonBackgroundCheckedDisabled" ResourceKey="SettingsCardBackgroundDisabled" />
+                      <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="SettingsCardForeground" />
+                      <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="SettingsCardForegroundPointerOver" />
+                      <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="SettingsCardForegroundPressed" />
+                      <StaticResource x:Key="ToggleButtonForegroundCheckedDisabled" ResourceKey="SettingsCardForegroundDisabled" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="SettingsCardBorderBrush" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="SettingsCardBorderBrushPointerOver" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="SettingsCardBorderBrushPressed" />
+                      <StaticResource x:Key="ToggleButtonBorderBrushCheckedDisabled" ResourceKey="SettingsCardBorderBrushDisabled" />
+                    </ResourceDictionary>
+                  </ResourceDictionary.ThemeDictionaries>
+                </ResourceDictionary>
+              </ToggleButton.Resources>
+
+              <ToggleButton.Content>
+                <Grid HorizontalAlignment="Stretch">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" MaxWidth="16" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <ContentPresenter
+                    Grid.Column="0"
+                    Content="{TemplateBinding Header}"
+                    ContentTemplate="{TemplateBinding HeaderTemplate}"
+                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                    VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                    TextWrapping="WrapWholeWords" />
+                  <FontIcon x:Name="ExpandCollapseChevron"
+                    Grid.Column="2"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource ExpanderChevronForeground}"
+                    FontFamily="{StaticResource SymbolThemeFontFamily}"
+                    FontSize="{StaticResource SettingsExpanderChevronFontSize}"
+                    Glyph="{StaticResource ExpanderChevronDownGlyph}"
+                    IsTextScaleFactorEnabled="False"
+                    IsHitTestVisible="False" />
+                </Grid>
+              </ToggleButton.Content>
+            </ToggleButton>
 
             <ScrollViewer x:Name="ScrollViewer"
               TabNavigation="{TemplateBinding TabNavigation}"
@@ -207,7 +223,7 @@
               Background="{TemplateBinding Background}"
               Visibility="Collapsed"
               x:Load="True">
-              <ItemsPresenter Padding="{TemplateBinding Padding}" />
+              <ItemsPresenter />
               <!--
               Header="{TemplateBinding Header}"
               HeaderTemplate="{TemplateBinding HeaderTemplate}"
@@ -242,7 +258,10 @@
     <Setter Property="BorderBrush" Value="{ThemeResource SettingsCardBorderBrush}" />
     <Setter Property="BorderThickness" Value="{StaticResource SettingsExpanderItemBorderThickness}" />
     <Setter Property="Padding" Value="{StaticResource SettingsExpanderItemPadding}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="MinHeight" Value="{StaticResource SettingsExpanderItemMinHeight}" />
     <Setter Property="Template">
       <Setter.Value>
@@ -259,8 +278,12 @@
               ContentTemplate="{TemplateBinding ContentTemplate}"
               ContentTransitions="{TemplateBinding ContentTransitions}"
               Foreground="{TemplateBinding Foreground}"
-              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+              HorizontalAlignment="{TemplateBinding HorizontalAlignment}"
+              VerticalAlignment="{TemplateBinding VerticalAlignment}"
+              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+              Padding="8,0,0,2"
+              MinHeight="0"
               IsChecked="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
               IsTabStop="False" />
           </Border>
