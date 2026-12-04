@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
@@ -67,18 +67,18 @@
     <value>格納サイズ</value>
   </data>
   <data name="BackgroundButtonText" xml:space="preserve">
-    <value>バックグラウンド(B)</value>
+    <value>バックグラウンド</value>
   </data>
   <data name="ForegroundButtonText" xml:space="preserve">
-    <value>フォアグラウンド(F)</value>
+    <value>フォアグラウンド</value>
   </data>
   <data name="PauseButtonText" xml:space="preserve">
-    <value>一時停止(P)</value>
+    <value>一時停止</value>
   </data>
   <data name="ContinueButtonText" xml:space="preserve">
-    <value>続行(C)</value>
+    <value>再開</value>
   </data>
   <data name="PausedText" xml:space="preserve">
-    <value>一時停止</value>
+    <value>一時停止中</value>
   </data>
 </root>
