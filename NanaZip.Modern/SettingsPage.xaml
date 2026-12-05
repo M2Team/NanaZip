@@ -275,33 +275,6 @@
     </PivotItem>
 
 
-    <PivotItem Header="[History]">
-      <ScrollViewer>
-        <StackPanel>
-
-          <TextBlock Text="[Text Box]" />
-          <ToggleSwitch Name="WantArcHistory" Tag="FM"
-            Header="[ArcHistory]"
-            IsOn="False"
-            Loading="ToggleSwitchLoading" />
-          <ToggleSwitch Name="WantPathHistory" Tag="FM"
-            Header="[PathHistory]"
-            IsOn="False"
-            Loading="ToggleSwitchLoading" />
-          <ToggleSwitch Name="WantCopyHistory" Tag="FM"
-            Header="[CopyHistory]"
-            IsOn="False"
-            Loading="ToggleSwitchLoading" />
-          <ToggleSwitch Name="WantFolderHistory" Tag="FM"
-            Header="[FolderHistory]"
-            IsOn="False"
-            Loading="ToggleSwitchLoading" />
-
-        </StackPanel>
-      </ScrollViewer>
-    </PivotItem>
-
-
     <PivotItem Header="[Checksum]">
       <ScrollViewer>
         <StackPanel>
