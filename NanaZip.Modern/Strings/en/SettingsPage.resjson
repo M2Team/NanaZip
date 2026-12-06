@@ -1,111 +1,232 @@
 ﻿{
-    "WindowText": "Options", //Resource2100
-    "TabTitle": {
-        "Integration/Header": "Integration", //Resource12200
-        "Explorer/Header": "File Explorer",
-        "DeCompression/Header": "(De)Compression",
-        "Checksum/Header": "Checksum",
-        "Security/Header": "Security"
+  "WindowText": "Options", //Resource2100
+  "TabTitle": {
+    "Integration": {
+      "Header": "Integration", //Resource12200
+      "AccessKey": "`1"
     },
-    "SubTitle": {
-        "FileAssociations/Text": "File Associations",
-        "ContextMenu/Text": "Context Menu",
-        "ExplorerView/Text": "Explorer View",
-        "TextTool/Text": "Third-party Text Tool",
-        "Memory/Text": "Memory",
-        "WorkingDirectory/Text": "Temporary Working Directory",
-        "OutputText/Text": "Output Text",
-        "MotW/Text": "Mark of the Web",
-        "MitigationPolicy/Text": "Process Mitigation Policy",
-        "Extensions/Text": "Third-party Extensions"
+    "Explorer": {
+      "Header": "File Explorer",
+      "AccessKey": "`2"
     },
-
-    "FileAssociations": {
-        "OpenSettingsApp/Content": "Open Windows Settings app to associate files with NanaZip" //Resource12201
+    "DeCompression": {
+      "Header": "(De)Compression",
+      "AccessKey": "`3"
     },
-
-    "ContextMenu": {
-        "ElimDupExtract/Header": "Eliminate duplication of root folder for 'Extract to' operations",
-        "ExtractOnOpen/Header": "Extract on open (hold 'Shift' to skip)", //Resource3434
-        "Show/Header": "Select items to show in context menu",
-        "Show/Footer": "Older Windows only show 12 items at most",
-        "Item": {
-            "Open/Content": "Open archive", //Resource2322
-            "Test/Content": "Test archive", //Resource2325
-            "Extract/Content": "Extract files...", //Resource2323
-            "ExtractHere/Content": "Extract here", //Resource2326
-            "ExtractSmart/Content": "Extract here (Smart)", //Resource2331
-            "ExtractTo/Content": "Extract to <Folder>",
-            "Compress/Content": "Add to archive...", //Resource2324
-            "Compress7z/Content": "Add to <Archive>.7z",
-            "CompressZip/Content": "Add to <Archive>.zip",
-            "CompressEmail/Content": "Compress and email...", //Resource2329
-            "Compress7zEmail/Content": "Compress to <Archive>.7z and email",
-            "CompressZipEmail/Content": "Compress to <Archive>.zip and email",
-            "HASH/Content": "HASH"
-        }
-    },
-
-    "ExplorerView": {
-        "ShowDots/Header": "Show '..' item", //Resource2501
-        "ShowRealIcons/Header": "Show real file icons", //Resource2502
-        "FullRowSelect/Header": "Full row select", //Resource2504
-        "ShowGrid/Header": "Show grid lines", //Resource2505
-        "SingleClick/Header": "Single-click to open an item", //Resource2506
-        "AlternativeSelection/Header": "Alternative selection mode", //Resource2507
-        "ShowSystemMenu/Header": "Show system menu" //Resource2503,
-    },
-
-    "TextTool": {
-        "Viewer/Header": "Viewer",
-        "Editor/Header": "Editor", //Resource2103
-        "DiffTool/Header": "Diff Tool"
-    },
-
-    "Memory": {
-        "LargePages/Header": "Use large memory pages" //Resource2508
-    },
-
-    "WorkDir": {
-        "RemovableDrives/Header": "For removable drives",
-        "OtherDrives/Header": "For other drives",
-        "Type": {
-            "Temp/Content": "Temporary folder",
-            "Target/Content": "Folder where target located",
-            "Specified/Content": "Specified path",
-            "SameRemovable/Content": "Same as removable drives"
-        }
-    },
-
     "Checksum": {
-        "LowercaseHashes/Header": "Use Lowercase Hashes" //Resource2513
+      "Header": "Checksum",
+      "AccessKey": "`4"
     },
-
-    "GroupPolicyInfo": {
-        "LinkLeft/Text": "Some options are managed by Windows Group Policy. Please",
-        "Link/Text": "download administrative templates",
-        "LinkRight/Text": ", import them and run Group Policy Editor.",
-        "Domain/Text": "If current account is a member of enterprise domain, you need contact your domain admin."
-    },
-
-    "MotW": {
-        "WriteZoneIdExtract/Header": "Propagate Zone.Id stream for extract operations",
-        "Type": {
-            "No/Content": "No", //Resource407
-            "Yes/Content": "Yes", //Resource406
-            "Unsafe/Content": "For unsafe files" //Resource3441
-        }
-    },
-
-    "MitigationPolicy": {
-        "AllowDynamicCodeGeneration/Header": "Allow dynamic code generation for all NanaZip components", //adml
-        "AllowChildProcessCreation/Header": "Allow child processes creation for all NanaZip components" //adml
-    },
-
-    "Extensions": {
-        "AllowedHandlers/Content": "Allowed archive handlers", //adml
-        "BlockedHandlers/Content": "Blocked archive handlers", //adml
-        "AllowedCodecs/Content": "Allowed compression codecs", //adml
-        "BlockedCodecs/Content": "Blocked compression codecs" //adml
+    "Security": {
+      "Header": "Security",
+      "AccessKey": "`5"
     }
+  },
+  "SubTitle": {
+    "FileAssociations/Text": "File Associations",
+    "ContextMenu/Text": "Context Menu",
+    "ExplorerView/Text": "Explorer View",
+    "TextTool/Text": "Third-party Text Tool",
+    "Memory/Text": "Memory",
+    "WorkingDirectory/Text": "Temporary Working Directory",
+    "OutputText/Text": "Output Text",
+    "MotW/Text": "Mark of the Web",
+    "MitigationPolicy/Text": "Process Mitigation Policy",
+    "Extensions/Text": "Third-party Extensions"
+  },
+  "FileAssociations": {
+    "OpenSettingsApp": {
+      "Content": "Open Windows Settings app to associate files with NanaZip", //Resource12201
+      "AccessKey": "A"
+    }
+  },
+  "ContextMenu": {
+    "ElimDupExtract": {
+      "Header": "Eliminate duplication of root folder for 'Extract to' operations",
+      "AccessKey": "D"
+    },
+    "ExtractOnOpen": {
+      "Header": "Extract on open (hold 'Shift' to skip)", //Resource3434
+      "AccessKey": "X"
+    },
+    "Show": {
+      "Header": "Select items to show in context menu",
+      "Footer": "Older Windows only show 12 items at most"
+    },
+    "Item": {
+      "Open": {
+        "Content": "Open archive", //Resource2322
+        "AccessKey": "O"
+      },
+      "Test": {
+        "Content": "Test archive", //Resource2325
+        "AccessKey": "T"
+      },
+      "Extract": {
+        "Content": "Extract files...", //Resource2323
+        "AccessKey": "E1"
+      },
+      "ExtractHere": {
+        "Content": "Extract here", //Resource2326
+        "AccessKey": "E2"
+      },
+      "ExtractSmart": {
+        "Content": "Extract here (Smart)", //Resource2331
+        "AccessKey": "E3"
+      },
+      "ExtractTo": {
+        "Content": "Extract to <Folder>",
+        "AccessKey": "E4"
+      },
+      "Compress": {
+        "Content": "Add to archive...", //Resource2324
+        "AccessKey": "A1"
+      },
+      "Compress7z": {
+        "Content": "Add to <Archive>.7z",
+        "AccessKey": "A2"
+      },
+      "CompressZip": {
+        "Content": "Add to <Archive>.zip",
+        "AccessKey": "A3"
+      },
+      "CompressEmail": {
+        "Content": "Compress and email...", //Resource2329
+        "AccessKey": "M1"
+      },
+      "Compress7zEmail": {
+        "Content": "Compress to <Archive>.7z and email",
+        "AccessKey": "M2"
+      },
+      "CompressZipEmail": {
+        "Content": "Compress to <Archive>.zip and email",
+        "AccessKey": "M3"
+      },
+      "HASH": {
+        "Content": "HASH",
+        "AccessKey": "H"
+      }
+    }
+  },
+  "ExplorerView": {
+    "ShowDots": {
+      "Header": "Show '..' item", //Resource2501
+      "AccessKey": "."
+    },
+    "ShowRealIcons": {
+      "Header": "Show real file icons", //Resource2502
+      "AccessKey": "I"
+    },
+    "FullRowSelect": {
+      "Header": "Full row select", //Resource2504
+      "AccessKey": "F"
+    },
+    "ShowGrid": {
+      "Header": "Show grid lines", //Resource2505
+      "AccessKey": "G"
+    },
+    "SingleClick": {
+      "Header": "Single-click to open an item", //Resource2506
+      "AccessKey": "S"
+    },
+    "AlternativeSelection": {
+      "Header": "Alternative selection mode", //Resource2507
+      "AccessKey": "A"
+    },
+    "ShowSystemMenu": {
+      "Header": "Show system menu", //Resource2503
+      "AccessKey": "M"
+    }
+  },
+  "TextTool": {
+    "Viewer": {
+      "Header": "Viewer",
+      "AccessKey": "V"
+    },
+    "Editor": {
+      "Header": "Editor", //Resource2103
+      "AccessKey": "E"
+    },
+    "DiffTool": {
+      "Header": "Diff Tool",
+      "AccessKey": "D"
+    }
+  },
+  "Memory": {
+    "LargePages": {
+      "Header": "Use large memory pages", //Resource2508
+      "AccessKey": "L"
+    }
+  },
+  "WorkDir": {
+    "RemovableDrives": {
+      "Header": "For removable drives",
+      "AccessKey": "R"
+    },
+    "OtherDrives": {
+      "Header": "For other drives",
+      "AccessKey": "O"
+    },
+    "Type": {
+      "Temp": {
+        "Content": "Temporary folder",
+        "AccessKey": "T"
+      },
+      "Target": {
+        "Content": "Folder where target located",
+        "AccessKey": "F"
+      },
+      "Specified": {
+        "Content": "Specified path",
+        "AccessKey": "S"
+      },
+      "SameRemovable": {
+        "Content": "Same as removable drives",
+        "AccessKey": "S"
+      }
+    }
+  },
+  "Checksum": {
+    "LowercaseHashes": {
+      "Header": "Use Lowercase Hashes", //Resource2513
+      "AccessKey": "L"
+    }
+  },
+  "GroupPolicyInfo": {
+    "LinkLeft/Text": "Some options are managed by Windows Group Policy. Please",
+    "LinkText/Text": "download administrative templates",
+    "Link/AccessKey": "D",
+    "LinkRight/Text": ", import them and run Group Policy Editor.",
+    "Domain/Text": "If current account is a member of enterprise domain, you need contact your domain admin."
+  },
+  "MotW": {
+    "WriteZoneIdExtract": {
+      "Header": "Propagate Zone.Id stream for extract operations",
+      "AccessKey": "Z"
+    },
+    "Type": {
+      "No": {
+        "Content": "No", //Resource407
+        "AccessKey": "N"
+      },
+      "Yes": {
+        "Content": "Yes", //Resource406
+        "AccessKey": "Y"
+      },
+      "Unsafe": {
+        "Content": "For unsafe files", //Resource3441
+        "AccessKey": "U"
+      }
+    }
+  },
+  "MitigationPolicy": {
+    "AllowDynamicCodeGeneration/Header": "Allow dynamic code generation for all NanaZip components", //adml
+    "AllowChildProcessCreation/Header": "Allow child processes creation for all NanaZip components" //adml
+  },
+  "Extensions": {
+    "AllowedHandlers/Content": "Allowed archive handlers", //adml
+    "BlockedHandlers/Content": "Blocked archive handlers", //adml
+    "AllowedCodecs/Content": "Allowed compression codecs", //adml
+    "BlockedCodecs/Content": "Blocked compression codecs" //adml
+  }
 }
