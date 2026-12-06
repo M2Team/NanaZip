@@ -44,7 +44,7 @@
     
     Guidline:
       All Control:
-        x:Name - Code/Binding Used
+        x:Name - Used by 'get' Accessor or x:Bind, wuxd:Binding needn't generated-code.
         Name - Reg Value Name (Temporary wrapper)
         Tag - Reg SubKey (Temporary wrapper)
       Button:
