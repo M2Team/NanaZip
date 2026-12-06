@@ -378,10 +378,10 @@
               x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/WorkDir/Type/SameRemovable"
               d:Content="[Same as removable drives]"
               d:AccessKey="S" />
-            <!-- Binding is only used for i18n. Don't use x:Bind, Binding isn't generated code by XamlCompiler. -->
             <ComboBoxItem
-              Content="{Binding ElementName=WorkDirType_Current, Path=Content, Mode=OneTime}"
-              AccessKey="{Binding ElementName=WorkDirType_Current, Path=AccessKey, Mode=OneTime}" />
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/WorkDir/Type/Target"
+              d:Content="[Folder where target located]"
+              d:AccessKey="F"/>
           </ComboBox>
 
         </StackPanel>
