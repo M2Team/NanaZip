@@ -92,36 +92,39 @@
             Loading="ToggleSwitchLoading" />
           <ListView Name="ContextMenu" Tag="Options"
             Header="[Context menu items]"
+            Footer="[Older Windows only show 12 items at most]"
             SelectionMode="Multiple"
             Loading="ContextMenuListViewLoading">
             <ListView.Resources>
               <Style TargetType="ListViewItem" BasedOn="{StaticResource ListViewItemCardStyle_MultipleSelectionMode}" />
             </ListView.Resources>
 
-            <ListView.Footer>
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="8" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <FontIcon
-                  Grid.Column="0"
-                  FontSize="{StaticResource InfoBarIconFontSize}"
-                  Glyph="{StaticResource InfoBarIconBackgroundGlyph}"
-                  Foreground="{ThemeResource InfoBarInformationalSeverityIconBackground}"
-                  FontFamily="{StaticResource SymbolThemeFontFamily}" />
-                <FontIcon
-                  Grid.Column="0"
-                  FontSize="{StaticResource InfoBarIconFontSize}"
-                  Glyph="{StaticResource InfoBarInformationalIconGlyph}"
-                  Foreground="{ThemeResource InfoBarInformationalSeverityIconForeground}"
-                  FontFamily="{StaticResource SymbolThemeFontFamily}" />
-                <ContentPresenter
-                  Grid.Column="2"
-                  Content="[Older Windows only show 12 items at most.]" />
-              </Grid>
-            </ListView.Footer>
+            <ListView.FooterTemplate>
+              <DataTemplate>
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <FontIcon
+                    Grid.Column="0"
+                    FontSize="{StaticResource InfoBarIconFontSize}"
+                    Glyph="{StaticResource InfoBarIconBackgroundGlyph}"
+                    Foreground="{ThemeResource InfoBarInformationalSeverityIconBackground}"
+                    FontFamily="{StaticResource SymbolThemeFontFamily}" />
+                  <FontIcon
+                    Grid.Column="0"
+                    FontSize="{StaticResource InfoBarIconFontSize}"
+                    Glyph="{StaticResource InfoBarInformationalIconGlyph}"
+                    Foreground="{ThemeResource InfoBarInformationalSeverityIconForeground}"
+                    FontFamily="{StaticResource SymbolThemeFontFamily}" />
+                  <ContentPresenter
+                    Grid.Column="2"
+                    Content="{Binding}" />
+                </Grid>
+              </DataTemplate>
+            </ListView.FooterTemplate>
 
             <ListViewItem Content="[Open]" IsSelected="True">
               <ListViewItem.Tag><x:Int32>5</x:Int32></ListViewItem.Tag>
