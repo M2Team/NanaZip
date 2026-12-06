@@ -40,65 +40,76 @@
     </Pivot.Resources>
 
     <!--
+    Temporary wrapper before K7UserSetting API finished.
+    
     Guidline:
       Button:
         Content -  SettingsCard Header
       ToggleSwitch:
         Header - SettingsCard Header
-        Tag - Reg SubKey
-        Name - Reg Value Name
-        IsOn - Default Reg Value Data
+        Tag - Reg SubKey (Temporary wrapper)
+        Name - Reg Value Name (Temporary wrapper)
+        IsOn - Default Reg Value Data (Temporary wrapper)
         Loading - Must ToggleSwitchLoading
         Toggled - Lambda delegated by ToggleSwitchLoading
       ComboBox:
         Header - SettingsCard Header
-        Tag - Reg SubKey
-        Name - Reg Value Name
-        SelectedIndex - Default Reg Value Data
+        Tag - Reg SubKey (Temporary wrapper)
+        Name - Reg Value Name (Temporary wrapper)
+        SelectedIndex - Default Reg Value Data (Temporary wrapper)
         Loading - Must ComboBoxLoading
         SelectionChanged - Lambda Delegated by ComboBoxLoading
       ListView：
         Header - SettingsCard Header
-        Tag - Reg SubKey
-        Name - Reg Value Name
+        Tag - Reg SubKey (Temporary wrapper)
+        Name - Reg Value Name (Temporary wrapper)
       ListViewItem:
         Content - SettingsCard Header
-        IsSelected - Default Reg Value Data
-        Tag - Bitwise AND Operator Data
+        IsSelected - Default Reg Value Data (Temporary wrapper)
+        Tag - Bitwise AND Operator Data (Temporary wrapper)
       AutoSuggestBox (As Textbox and Button - Filesystem Path Editor and Picker):
         Header - SettingsCard Header
-        Tag - Reg SubKey
-        Name - Reg Value
-        QuerySubmitted - Open File Dialog
+        Tag - Reg SubKey (Temporary wrapper)
+        Name - Reg Value (Temporary wrapper)
+        QuerySubmitted - Open FileDialog
     -->
-    
-    <PivotItem Header="[Integration]">
+
+    <PivotItem
+      x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/TabTitle/Integration"
+      d:Header="[Integration]">
       <ScrollViewer>
         <StackPanel>
-          
-          <TextBlock Text="[File Associations]" />
+
+          <TextBlock
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/SubTitle/FileAssociations"
+            d:Text="[File Associations]" />
           <Button
-            Content="[Open Windows Settings app to associate files with NanaZip]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/FileAssociations/OpenSettingsApp"
+            d:Content="[Open Windows Settings app to associate files with NanaZip]"
             Click="FileAssociationsButtonClick" />
 
-          <TextBlock Text="[Context Menu]" />
+          <TextBlock
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/SubTitle/ContextMenu"
+            d:Text="[Context Menu]" />
           <ToggleSwitch Name="ElimDupExtract" Tag="Options"
-            Header="[Eliminate duplication of root folder]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/ElimDupExtract"
+            d:Header="[Eliminate duplication of root folder for 'Extract to' operations]"
             IsOn="True"
             Loading="ToggleSwitchLoading" />
           <ToggleSwitch Name="ExtractOnOpen" Tag="Options"
-            Header="[Extract on open (hold 'Shift' to skip)]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/ExtractOnOpen"
+            d:Header="[Extract on open (hold 'Shift' to skip)]"
             IsOn="False"
             Loading="ToggleSwitchLoading" />
           <ListView Name="ContextMenu" Tag="Options"
-            Header="[Context menu items]"
-            Footer="[Older Windows only show 12 items at most]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Show"
+            d:Header="[Select items to show in context menu]"
+            d:Footer="[Older Windows only show 12 items at most]"
             SelectionMode="Multiple"
             Loading="ContextMenuListViewLoading">
             <ListView.Resources>
               <Style TargetType="ListViewItem" BasedOn="{StaticResource ListViewItemCardStyle_MultipleSelectionMode}" />
             </ListView.Resources>
-
             <ListView.FooterTemplate>
               <DataTemplate>
                 <Grid>
@@ -125,44 +136,82 @@
                 </Grid>
               </DataTemplate>
             </ListView.FooterTemplate>
-
-            <ListViewItem Content="[Open]" IsSelected="True">
+            <ListViewItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Item/Open"
+              d:Content="[Open archive]"
+              IsSelected="True">
               <ListViewItem.Tag><x:Int32>5</x:Int32></ListViewItem.Tag>
             </ListViewItem>
-            <ListViewItem Content="[Test]" IsSelected="True">
+            <ListViewItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Item/Test"
+              d:Content="[Test archive]"
+              IsSelected="True">
               <ListViewItem.Tag><x:Int32>4</x:Int32></ListViewItem.Tag>
             </ListViewItem>
-            <ListViewItem Content="[Extract]" IsSelected="True">
+            <ListViewItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Item/Extract"
+              d:Content="[Extract files...]"
+              IsSelected="True">
               <ListViewItem.Tag><x:Int32>0</x:Int32></ListViewItem.Tag>
             </ListViewItem>
-            <ListViewItem Content="[Extract here]" IsSelected="True">
+            <ListViewItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Item/ExtractHere"
+              d:Content="[Extract here]"
+              IsSelected="True">
               <ListViewItem.Tag><x:Int32>1</x:Int32></ListViewItem.Tag>
             </ListViewItem>
-            <ListViewItem Content="[Extract here Smart]" IsSelected="True">
+            <ListViewItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Item/ExtractSmart"
+              d:Content="[Extract here (Smart)]"
+              IsSelected="True">
               <ListViewItem.Tag><x:Int32>3</x:Int32></ListViewItem.Tag>
             </ListViewItem>
-            <ListViewItem Content="[Extract to]" IsSelected="True">
+            <ListViewItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Item/ExtractTo"
+              d:Content="[Extract to &lt;Folder&gt;]"
+              IsSelected="True">
               <ListViewItem.Tag><x:Int32>2</x:Int32></ListViewItem.Tag>
             </ListViewItem>
-            <ListViewItem Content="[Compress]" IsSelected="True">
+            <ListViewItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Item/Compress"
+              d:Content="[Add to archive...]"
+              IsSelected="True">
               <ListViewItem.Tag><x:Int32>8</x:Int32></ListViewItem.Tag>
             </ListViewItem>
-            <ListViewItem Content="[Compress to 7z]" IsSelected="True">
+            <ListViewItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Item/Compress7z"
+              d:Content="[Add to &lt;Archive&gt;.7z]"
+              IsSelected="True">
               <ListViewItem.Tag><x:Int32>9</x:Int32></ListViewItem.Tag>
             </ListViewItem>
-            <ListViewItem Content="[Compress to Zip]" IsSelected="True">
+            <ListViewItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Item/CompressZip"
+              d:Content="[Add to &lt;Archive&gt;.zip]"
+              IsSelected="True">
               <ListViewItem.Tag><x:Int32>12</x:Int32></ListViewItem.Tag>
             </ListViewItem>
-            <ListViewItem Content="[Compress Email]" IsSelected="True">
+            <ListViewItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Item/CompressEmail"
+              d:Content="[Compress and email...]"
+              IsSelected="True">
               <ListViewItem.Tag><x:Int32>10</x:Int32></ListViewItem.Tag>
             </ListViewItem>
-            <ListViewItem Content="[Compress to 7z and Email]" IsSelected="True">
+            <ListViewItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Item/Compress7zEmail"
+              d:Content="[Compress to &lt;Archive&gt;.7z and email]"
+              IsSelected="True">
               <ListViewItem.Tag><x:Int32>11</x:Int32></ListViewItem.Tag>
             </ListViewItem>
-            <ListViewItem Content="[Compress to Zip and Email]" IsSelected="True">
+            <ListViewItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Item/CompressZipEmail"
+              d:Content="[Compress to &lt;Archive&gt;.zip and email]"
+              IsSelected="True">
               <ListViewItem.Tag><x:Int32>13</x:Int32></ListViewItem.Tag>
             </ListViewItem>
-            <ListViewItem Content="[HASH]" IsSelected="True">
+            <ListViewItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ContextMenu/Item/HASH"
+              d:Content="[HASH]"
+              IsSelected="True">
               <ListViewItem.Tag><x:Int32>31</x:Int32></ListViewItem.Tag>
             </ListViewItem>
           </ListView>
@@ -172,61 +221,76 @@
     </PivotItem>
 
 
-    <PivotItem Header="[File Explorer]">
+    <PivotItem
+      x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/TabTitle/Explorer"
+      d:Header="[File Explorer]">
       <ScrollViewer>
         <StackPanel>
 
-          <TextBlock Text="[Explorer View]" />
+          <TextBlock
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/SubTitle/ExplorerView"
+            d:Text="[Explorer View]" />
           <ToggleSwitch Name="ShowDots" Tag="FM"
-            Header='[Show ".." item]'
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ExplorerView/ShowDots"
+            d:Header="[Show '..' item]"
             IsOn="False"
             Loading="ToggleSwitchLoading" />
           <ToggleSwitch Name="ShowRealFileIcons" Tag="FM"
-            Header="[Show real file icons]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ExplorerView/ShowRealIcons"
+            d:Header="[Show real file icons]"
             AccessKey="I"
             IsOn="False"
             Loading="ToggleSwitchLoading" />
           <ToggleSwitch Name="FullRow" Tag="FM"
-            Header="[Full row select]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ExplorerView/FullRowSelect"
+            d:Header="[Full row select]"
             AccessKey="F"
             IsOn="False"
             Loading="ToggleSwitchLoading" />
           <ToggleSwitch Name="ShowGrid" Tag="FM"
-            Header="[Show grid lines]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ExplorerView/ShowGrid"
+            d:Header="[Show grid lines]"
             AccessKey="G"
             IsOn="False"
             Loading="ToggleSwitchLoading" />
           <ToggleSwitch Name="SingleClick" Tag="FM"
-            Header="[Single-click to open an item]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ExplorerView/SingleClick"
+            d:Header="[Single-click to open an item]"
             AccessKey="S"
             IsOn="False"
             Loading="ToggleSwitchLoading" />
           <ToggleSwitch Name="AlternativeSelection" Tag="FM"
-            Header="[Alternative selection mode]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ExplorerView/AlternativeSelection"
+            d:Header="[Alternative selection mode]"
             AccessKey="A"
             IsOn="False"
             Loading="ToggleSwitchLoading" />
           <ToggleSwitch Name="ShowSystemMenu" Tag="FM"
-            Header="[Show system menu]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/ExplorerView/ShowSystemMenu"
+            d:Header="[Show system menu]"
             AccessKey="M"
             IsOn="False"
             Loading="ToggleSwitchLoading" />
 
-          <TextBlock Text="[Text Tool]" />
+          <TextBlock x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/SubTitle/TextTool"
+            d:Text="[Third-party Text Tool]" />
           <AutoSuggestBox Name="Viewer" Tag="FM"
-            Header="[Viewer]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/TextTool/Viewer"
+            d:Header="[Viewer]"
             AccessKey="V"
             QueryIcon="More"
             Loading="AutoSuggestBoxLoading"
             QuerySubmitted="OpenFileDialogToSelectExecutable" />
           <AutoSuggestBox Name="Editor" Tag="FM"
-            Header="[Editor]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/TextTool/Editor"
+            d:Header="[Editor]"
             AccessKey="E"
             QueryIcon="More"
             Loading="AutoSuggestBoxLoading"
             QuerySubmitted="OpenFileDialogToSelectExecutable" />
           <AutoSuggestBox Name="Diff" Tag="FM"
-            Header="[Diff Tool]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/TextTool/DiffTool"
+            d:Header="[Diff Tool]"
             AccessKey="D"
             QueryIcon="More"
             Loading="AutoSuggestBoxLoading"
@@ -237,40 +301,63 @@
     </PivotItem>
 
 
-    <PivotItem Header="[(De)Compression]">
+    <PivotItem
+      x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/TabTitle/DeCompression"
+      d:Header="[(De)Compression]">
       <ScrollViewer>
         <StackPanel>
 
-          <TextBlock Text="[Memory]" />
+          <TextBlock
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/SubTitle/Memory"
+            d:Text="[Memory]" />
           <ToggleSwitch Name="LargePages" Tag=""
-            Header="[Use large memory pages]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/Memory/LargePages"
+            d:Header="[Use large memory pages]"
             AccessKey="L"
             IsOn="False"
             Loading="ToggleSwitchLoading" />
 
-          <TextBlock Text="[Temporary Working Directory]" />
+          <TextBlock
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/SubTitle/WorkingDirectory"
+            d:Text="[Temporary Working Directory]" />
           <ComboBox Name="WorkDirType" Tag="Options"
-            Header="[For removable drives]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/WorkDir/RemovableDrives"
+            d:Header="[For removable drives]"
             AccessKey="W"
             SelectedIndex="0"
             Loading="ComboBoxLoading"
             SelectionChanged="WorkDirTypeChanged">
-            <ComboBoxItem Content="[System temp folder]" AccessKey="S" />
-            <ComboBoxItem Name="WorkDirType_Current" Content="[Folder where target located]" AccessKey="C" />
-            <ComboBoxItem Name="WorkDirType_Specified" Content="[Specified path]" />
+            <ComboBoxItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/WorkDir/Type/Temp"
+              d:Content="[Temporary folder]"
+              AccessKey="S" />
+            <ComboBoxItem Name="WorkDirType_Current"
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/WorkDir/Type/Target"
+              d:Content="[Folder where target located]"
+              AccessKey="C" />
+            <ComboBoxItem Name="WorkDirType_Specified"
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/WorkDir/Type/Specified"
+              d:Content="[Specified path]" />
           </ComboBox>
+          <!-- Binding is only used for i18n. Don't use x:Bind, Binding isn't generated code by XamlCompiler. -->
           <AutoSuggestBox Name="WorkDirPath" Tag="Options"
-            Header="[Specified path]"
+            Header="{Binding ElementName=WorkDirType_Specified, Path=Content, Mode=OneTime}"
             QueryIcon="More"
             Loading="AutoSuggestBoxLoading"
             QuerySubmitted="OpenFileDialogToSelectFolder" />
           <ComboBox Name="TempRemovableOnly" Tag="Options"
-            Header="[For other drives]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/WorkDir/OtherDrives"
+            d:Header="[For other drives]"
             SelectedIndex="1"
             Loading="ComboBoxLoading">
-            <ComboBoxItem Content="[Same as removable drives]" AccessKey="S" />
-            <!-- Don't use x:Bind, Binding isn't generated code by XamlCompiler. -->
-            <ComboBoxItem Content="{Binding ElementName=WorkDirType_Current, Path=Content, Mode=OneTime}" AccessKey="C" />
+            <ComboBoxItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/WorkDir/Type/SameRemovable"
+              d:Content="[Same as removable drives]"
+              AccessKey="S" />
+            <!-- Binding is only used for i18n. Don't use x:Bind, Binding isn't generated code by XamlCompiler. -->
+            <ComboBoxItem
+              Content="{Binding ElementName=WorkDirType_Current, Path=Content, Mode=OneTime}"
+              AccessKey="C" />
           </ComboBox>
 
         </StackPanel>
@@ -278,13 +365,18 @@
     </PivotItem>
 
 
-    <PivotItem Header="[Checksum]">
+    <PivotItem
+      x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/TabTitle/Checksum"
+      d:Header="[Checksum]">
       <ScrollViewer>
         <StackPanel>
 
-          <TextBlock Text="[Output Text]" />
+          <TextBlock
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/SubTitle/OutputText"
+            d:Text="[Output Text]" />
           <ToggleSwitch Name="LowercaseHashes" Tag="FM"
-            Header="[Use Lowercase Hashes]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/Checksum/LowercaseHashes"
+            d:Header="[Use Lowercase Hashes]"
             IsOn="False"
             Loading="ToggleSwitchLoading" />
 
@@ -293,22 +385,32 @@
     </PivotItem>
 
 
-    <PivotItem Header="[Security]">
+    <PivotItem
+      x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/TabTitle/Security"
+      d:Header="[Security]">
       <ScrollViewer>
         <StackPanel>
 
           <ContentControl
             Style="{StaticResource SimpleInfoBarWarningStyle}"
             Margin="{StaticResource PivotTabSubTitleMargin}">
-            <RichTextBlock>
+            <RichTextBlock IsTextSelectionEnabled="False">
               <Paragraph>
-                <Run Text="[Some options are managed by Windows Group Policy. Please" />
+                <Run
+                  x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/GroupPolicyInfo/LinkLeft"
+                  d:Text="[Some options are managed by Windows Group Policy. Please" />
                 <Hyperlink NavigateUri="https://github.com/M2Team/NanaZip/tree/main/Documents/PolicyDefinitions">
-                  <Run Text="download administrative templates" />
+                  <Run
+                    x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/GroupPolicyInfo/Link"
+                    d:Text="download administrative templates" />
                 </Hyperlink>
-                <Run Text=", import them and run Group Policy Editor." />
+                <Run
+                  x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/GroupPolicyInfo/LinkRight"
+                  d:Text=", import them and run Group Policy Editor." />
                 <LineBreak />
-                <Run Text="If current account is a member of enterprise domain, you need contact your domain admin.]" />
+                <Run
+                  x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/GroupPolicyInfo/Domain"
+                  d:Text="If current account is a member of enterprise domain, you need contact your domain admin.]" />
               </Paragraph>
             </RichTextBlock>
             <ContentControl.Resources>
@@ -318,41 +420,62 @@
             </ContentControl.Resources>
           </ContentControl>
 
-          <TextBlock Text="[MotW]" />
+          <TextBlock
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/SubTitle/MotW"
+            d:Text="[Mark of the Web]" />
           <ComboBox Name="WriteZoneIdExtract" Tag="Options"
-            Header="[Propagate Zone.Id stream]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/MotW/WriteZoneIdExtract"
+            d:Header="[Propagate Zone.Id stream for extract operations]"
             SelectedIndex="1"
             Loading="ComboBoxLoading">
-            <ComboBoxItem Content="[No]" AccessKey="N" />
-            <ComboBoxItem Content="[Yes]" AccessKey="Y" />
-            <ComboBoxItem Content="[For Office files]" />
+            <ComboBoxItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/MotW/Type/No"
+              d:Content="[No]"
+              AccessKey="N" />
+            <ComboBoxItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/MotW/Type/Yes"
+              d:Content="[Yes]"
+              AccessKey="Y" />
+            <ComboBoxItem
+              x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/MotW/Type/Unsafe"
+              d:Content="[For unsafe files]" />
           </ComboBox>
-          <!-- Don't use x:Bind, Binding isn't generated code by XamlCompiler. -->
+          <!-- Binding is only used for i18n. Don't use x:Bind, Binding isn't generated code by XamlCompiler. -->
           <ComboBox Name="GP_WriteZoneIdExtract"
-            Header="[Propagate Zone.Id stream]"
+            Header="{Binding ElementName=WriteZoneIdExtract, Path=Header, Mode=OneTime}"
             ItemsSource="{Binding ElementName=WriteZoneIdExtract, Path=Items, Mode=OneTime}"
             IsEnabled="False" />
 
-          <TextBlock Text="[Third-party code]" />
+          <TextBlock
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/SubTitle/MitigationPolicy"
+            d:Text="[Process Mitigation Policy]" />
           <ToggleSwitch Name="GP_AllowDynamicCodeGeneration"
-            Header="[Allow dynamic code generation for all NanaZip components]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/MitigationPolicy/AllowDynamicCodeGeneration"
+            d:Header="[Allow dynamic code generation for all NanaZip components]"
             IsEnabled="False" />
           <ToggleSwitch Name="GP_AllowChildProcessCreation"
-            Header="[Allow child processes creation for all NanaZip components]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/MitigationPolicy/AllowChildProcessCreation"
+            d:Header="[Allow child processes creation for all NanaZip components]"
             IsEnabled="False" />
 
-          <TextBlock Text="[Third-party Extension]" />
+          <TextBlock x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/SubTitle/Extensions"
+            d:Text="[Third-party Extensions]" />
+          <!-- TBD...before K7UserPolicy API finished -->
           <Button Name="GP_AllowedHandlers"
-            Content="[Allowed archive handlers]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/Extensions/AllowedHandlers"
+            d:Content="[Allowed archive handlers]"
             IsEnabled="False" />
           <Button Name="GP_BlockedHandlers"
-            Content="[Blocked archive handlers]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/Extensions/BlockedHandlers"
+            d:Content="[Blocked archive handlers]"
             IsEnabled="False" />
           <Button Name="GP_AllowedCodecs"
-            Content="[Allowed compression codecs]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/Extensions/AllowedCodecs"
+            d:Content="[Allowed compression codecs]"
             IsEnabled="False" />
           <Button Name="GP_BlockedCodecs"
-            Content="[Blocked compression codecs]"
+            x:Uid="ms-resource:///NanaZip.Modern/SettingsPage/Extensions/BlockedCodecs"
+            d:Content="[Blocked compression codecs]"
             IsEnabled="False" />
 
         </StackPanel>

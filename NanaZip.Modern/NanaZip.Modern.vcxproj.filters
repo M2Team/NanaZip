@@ -1071,6 +1071,9 @@
     <PRIResource Include="Strings\nl\MainWindowToolBarPage.resw">
       <Filter>Strings\nl</Filter>
     </PRIResource>
+    <PRIResource Include="Strings\en\SettingsPage.resjson">
+      <Filter>Strings\en</Filter>
+    </PRIResource>
   </ItemGroup>
   <ItemGroup>
     <Midl Include="AddressBar.idl" />

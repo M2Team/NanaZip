@@ -294,6 +294,7 @@
     <PRIResource Include="Strings\en\CopyLocationPage.resw" />
     <PRIResource Include="Strings\en\MainWindowToolBarPage.resw" />
     <PRIResource Include="Strings\en\ProgressPage.resw" />
+    <PRIResource Include="Strings\en\SettingsPage.resjson" />
     <PRIResource Include="Strings\en\SponsorPage.resw" />
     <PRIResource Include="Strings\eo\Common.resw" />
     <PRIResource Include="Strings\eo\CopyLocationPage.resw" />

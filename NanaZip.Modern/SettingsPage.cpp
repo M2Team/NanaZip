@@ -8,6 +8,8 @@
 
 #include <K7Base.h>
 #include <K7User.h>
+#include <Mile.Helpers.CppBase.h>
+#include <Mile.Helpers.CppWinRT.h>
 
 namespace winrt::NanaZip::Modern::implementation
 {
@@ -117,7 +119,7 @@ namespace winrt::NanaZip::Modern::implementation
         this->GP_AllowChildProcessCreation().IsOn(static_cast<bool>(
             ::K7BaseGetAllowChildProcessCreationPolicy()));
 
-        // TBD...
+        // TBD...before K7UserPolicy API finished
         // this->GP_AllowedCodecs();
         // this->GP_BlockedCodecs();
         // this->GP_AllowedHandlers();
@@ -138,12 +140,9 @@ namespace winrt::NanaZip::Modern::implementation
     {
         SettingsPageT::InitializeComponent();
 
-        winrt::hstring WindowTitle = winrt::hstring(
-            ::K7ModernGetLegacyStringResource(2900));
-        if (WindowTitle.empty())
-        {
-            WindowTitle = L"About NanaZip";
-        }
+        winrt::hstring WindowTitle = Mile::WinRT::GetLocalizedString(
+            L"ms-resource:///NanaZip.Modern/SettingsPage/WindowText",
+            L"Options");
         ::SetWindowTextW(this->m_WindowHandle, WindowTitle.c_str());
 
         this->GetGroupPolicyValue();
