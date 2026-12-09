@@ -398,10 +398,9 @@ MEM_STATIC U32 Lizard_highbit32(U32 val) NO_SANITIZE_MEMORY
 {
 #   if defined(_MSC_VER)   /* Visual */
     unsigned long r=0;
-    _BitScanReverse(&r, val);
-    return (unsigned)r;
+    return _BitScanReverse(&r, val) ? (unsigned)r : 0;
 #   elif defined(__GNUC__) && (__GNUC__ >= 3)   /* GCC Intrinsic */
-    return 31 - __builtin_clz(val);
+    return val ? 31 - __builtin_clz(val) : 0;
 #   else   /* Software version */
     static const int DeBruijnClz[32] = { 0, 9, 1, 10, 13, 21, 2, 29, 11, 14, 16, 18, 22, 25, 3, 30, 8, 12, 20, 28, 15, 17, 24, 7, 19, 27, 23, 6, 26, 5, 4, 31 };
     U32 v = val;
