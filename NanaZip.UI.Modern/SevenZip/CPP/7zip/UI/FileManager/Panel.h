@@ -430,7 +430,6 @@ public:
   HWND _addressBarWindow{ nullptr };
   winrt::NanaZip::Modern::AddressBar _addressBarControl{ nullptr };
   HWND _statusBarWindow{ nullptr };
-  winrt::NanaZip::Modern::StatusBar _statusBarControl{ nullptr };
   HIMAGELIST _sysImageList{ nullptr };
 
   DWORD _exStyle;

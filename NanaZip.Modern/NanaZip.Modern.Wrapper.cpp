@@ -330,3 +330,60 @@ EXTERN_C LPVOID WINAPI K7ModernCreateMainWindowToolBarPage(
 
     return nullptr;
 }
+
+EXTERN_C LPVOID WINAPI K7ModernCreateMainWindowStatusBarPage(
+    _In_ HWND ParentWindowHandle)
+{
+    using ProcType = decltype(::K7ModernCreateMainWindowStatusBarPage)*;
+
+    static ProcType ProcAddress = reinterpret_cast<ProcType>([]() -> FARPROC
+    {
+        HMODULE ModuleHandle = ::GetNanaZipModernModuleHandle();
+        if (ModuleHandle)
+        {
+            return ::GetProcAddress(
+                ModuleHandle,
+                "K7ModernCreateMainWindowStatusBarPage");
+        }
+        return nullptr;
+    }());
+
+    if (ProcAddress)
+    {
+        return ProcAddress(ParentWindowHandle);
+    }
+
+    return nullptr;
+}
+
+EXTERN_C VOID WINAPI K7ModernUpdateMainWindowStatusBarStatus(
+    _In_ HWND WindowHandle,
+    _In_opt_ LPCWSTR StatusText1,
+    _In_opt_ LPCWSTR StatusText2,
+    _In_opt_ LPCWSTR StatusText3,
+    _In_opt_ LPCWSTR StatusText4)
+{
+    using ProcType = decltype(::K7ModernUpdateMainWindowStatusBarStatus)*;
+
+    static ProcType ProcAddress = reinterpret_cast<ProcType>([]() -> FARPROC
+    {
+        HMODULE ModuleHandle = ::GetNanaZipModernModuleHandle();
+        if (ModuleHandle)
+        {
+            return ::GetProcAddress(
+                ModuleHandle,
+                "K7ModernUpdateMainWindowStatusBarStatus");
+        }
+        return nullptr;
+    }());
+
+    if (ProcAddress)
+    {
+        ProcAddress(
+            WindowHandle,
+            StatusText1,
+            StatusText2,
+            StatusText3,
+            StatusText4);
+    }
+}

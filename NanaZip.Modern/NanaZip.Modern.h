@@ -271,4 +271,32 @@ EXTERN_C LPVOID WINAPI K7ModernCreateMainWindowToolBarPage(
     _In_ HWND ParentWindowHandle,
     _In_ HMENU MoreMenuHandle);
 
+/**
+ * @brief Create the status bar control for the main window.
+ * @param ParentWindowHandle A handle to the owner window of the control to be
+ *                           created. This parameter must be valid.
+ * @return The status bar control instance pointer.
+ */
+EXTERN_C LPVOID WINAPI K7ModernCreateMainWindowStatusBarPage(
+    _In_ HWND ParentWindowHandle);
+
+/**
+ * @brief Update the status texts of the main window status bar.
+ * @param WindowHandle A handle to the main window status bar.
+ * @param StatusText1 The first status text. If this parameter is nullptr, the
+ *                    text is empty.
+ * @param StatusText2 The second status text. If this parameter is nullptr, the
+ *                    text is empty.
+ * @param StatusText3 The third status text. If this parameter is nullptr, the
+ *                    text is empty.
+ * @param StatusText4 The fourth status text. If this parameter is nullptr, the
+ *                    text is empty.
+ */
+EXTERN_C VOID WINAPI K7ModernUpdateMainWindowStatusBarStatus(
+    _In_ HWND WindowHandle,
+    _In_opt_ LPCWSTR StatusText1,
+    _In_opt_ LPCWSTR StatusText2,
+    _In_opt_ LPCWSTR StatusText3,
+    _In_opt_ LPCWSTR StatusText4);
+
 #endif // !NANAZIP_MODERN_EXPERIENCE
