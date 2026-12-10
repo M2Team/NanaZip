@@ -439,9 +439,20 @@ namespace
         case WM_INITDIALOG:
         case WM_CREATE:
         {
-            ::MileAllowDarkModeForWindow(
+            wchar_t ClassName[256] = {};
+            int ClassNameLength = ::GetClassNameW(
                 hWnd,
-                TRUE);
+                ClassName,
+                MO_ARRAY_SIZE(ClassName));
+
+            if (0 == ClassNameLength || (
+                0 != std::wcscmp(ClassName, L"ComboLBox") &&
+                0 != std::wcscmp(ClassName, WC_LISTBOXW)))
+            {
+                ::MileAllowDarkModeForWindow(
+                    hWnd,
+                    TRUE);
+            }
 
             ::MileSetWindowSystemBackdropTypeAttribute(
                 hWnd,
@@ -475,11 +486,7 @@ namespace
 
             ::RefreshWindowTheme(hWnd);
 
-            wchar_t ClassName[256] = {};
-            if (0 != ::GetClassNameW(
-                hWnd,
-                ClassName,
-                MO_ARRAY_SIZE(ClassName)))
+            if (0 != ClassNameLength)
             {
                 if (0 == std::wcscmp(ClassName, WC_TABCONTROLW))
                 {
