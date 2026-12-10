@@ -37,13 +37,24 @@
 
 #include "PropertyNameRes.h"
 
+// **************** NanaZip Modification Start ****************
 #include <Mile.Xaml.h>
 #include <winrt/Windows.UI.Xaml.Hosting.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
 #include <winrt/Windows.UI.Xaml.Input.h>
-#include <vector>
-// Note: All HWND should belong to the same main window thread.
-extern std::vector<HWND> g_K7ControlList;
+
+namespace winrt
+{
+    using Windows::UI::Xaml::Hosting::DesktopWindowXamlSource;
+    using Windows::UI::Xaml::Hosting::
+        DesktopWindowXamlSourceTakeFocusRequestedEventArgs;
+    using Windows::UI::Xaml::Input::KeyboardNavigationMode;
+}
+
+extern void K7ModernTakeFocusRequestedHandler(
+    winrt::DesktopWindowXamlSource const& sender,
+    winrt::DesktopWindowXamlSourceTakeFocusRequestedEventArgs const& e);
+// **************** NanaZip Modification End ****************
 
 using namespace NWindows;
 using namespace NControl;
@@ -419,12 +430,17 @@ bool CPanel::OnCreate(CREATESTRUCT * /* createStruct */)
     // {VIEW_NEWFOLDER, kCreateFolderID, TBSTATE_ENABLED, BTNS_BUTTON, 0L, 0},
   };
 
+  ::SetWindowLongW(
+      *this,
+      GWL_EXSTYLE,
+      ::GetWindowLongW(*this, GWL_EXSTYLE) | WS_EX_CONTROLPARENT);
+
   _addressBarControl = winrt::NanaZip::Modern::AddressBar{};
   _addressBarWindow = ::CreateWindowEx(
       WS_EX_NOREDIRECTIONBITMAP,
       L"Mile.Xaml.ContentWindow",
       nullptr,
-      WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+      WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP,
       0,
       0,
       0,
@@ -434,55 +450,25 @@ bool CPanel::OnCreate(CREATESTRUCT * /* createStruct */)
       nullptr,
       winrt::get_abi(_addressBarControl)
   );
+  ::SetWindowPos(
+      _addressBarWindow,
+      HWND_TOP,
+      0,
+      0,
+      0,
+      0,
+      SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
   {
-      using winrt::Windows::UI::Xaml::Hosting::DesktopWindowXamlSource;
-      using winrt::Windows::UI::Xaml::Hosting::DesktopWindowXamlSourceTakeFocusRequestedEventArgs;
-      using winrt::Windows::UI::Xaml::Hosting::XamlSourceFocusNavigationReason;
-      using winrt::Windows::UI::Xaml::Input::KeyboardNavigationMode;
-
-      DesktopWindowXamlSource XamlSource = nullptr;
+      winrt::DesktopWindowXamlSource XamlSource = nullptr;
       winrt::copy_from_abi(
           XamlSource,
           ::GetPropW(_addressBarWindow, L"XamlWindowSource"));
 
-      XamlSource.Content().TabFocusNavigation(KeyboardNavigationMode::Local);
-
+      XamlSource.Content().TabFocusNavigation(
+          winrt::KeyboardNavigationMode::Local);
       XamlSource.TakeFocusRequested(
-          [this](
-              DesktopWindowXamlSource const& sender,
-              DesktopWindowXamlSourceTakeFocusRequestedEventArgs const& e)
-      {
-          UNREFERENCED_PARAMETER(sender);
-          XamlSourceFocusNavigationReason Reason = e.Request().Reason();
-          switch (Reason)
-          {
-          case XamlSourceFocusNavigationReason::First:
-          case XamlSourceFocusNavigationReason::Last:
-          {
-              std::size_t Count = g_K7ControlList.size();
-              std::size_t Index = static_cast<std::size_t>(-1);
-              for (size_t i = 0; i < Count; ++i)
-              {
-                  if (this->_addressBarWindow == g_K7ControlList[i])
-                  {
-                      Index = i;
-                      break;
-                  }
-              }
-              if (static_cast<std::size_t>(-1) != Index)
-              {
-                  std::size_t NextIndex = (XamlSourceFocusNavigationReason::Last == Reason)
-                      ? ((Index == 0) ? (Count - 1) : (Index - 1))
-                      : ((Index + 1) % Count);
-                  ::SetFocus(g_K7ControlList[NextIndex]);
-              }
-              break;
-          }
-          default:
-              break;
-          }
-      });
+          &::K7ModernTakeFocusRequestedHandler);
   }
 
   _sysImageList = GetSysImageList(true);
@@ -542,58 +528,16 @@ bool CPanel::OnCreate(CREATESTRUCT * /* createStruct */)
   );
 
   {
-      using winrt::Windows::UI::Xaml::Hosting::DesktopWindowXamlSource;
-      using winrt::Windows::UI::Xaml::Hosting::DesktopWindowXamlSourceTakeFocusRequestedEventArgs;
-      using winrt::Windows::UI::Xaml::Hosting::XamlSourceFocusNavigationReason;
-      using winrt::Windows::UI::Xaml::Input::KeyboardNavigationMode;
-
-      DesktopWindowXamlSource XamlSource = nullptr;
+      winrt::DesktopWindowXamlSource XamlSource = nullptr;
       winrt::copy_from_abi(
           XamlSource,
           ::GetPropW(_statusBarWindow, L"XamlWindowSource"));
 
-      XamlSource.Content().TabFocusNavigation(KeyboardNavigationMode::Local);
-
+      XamlSource.Content().TabFocusNavigation(
+          winrt::KeyboardNavigationMode::Local);
       XamlSource.TakeFocusRequested(
-          [this](
-              DesktopWindowXamlSource const& sender,
-              DesktopWindowXamlSourceTakeFocusRequestedEventArgs const& e)
-      {
-          UNREFERENCED_PARAMETER(sender);
-          XamlSourceFocusNavigationReason Reason = e.Request().Reason();
-          switch (Reason)
-          {
-          case XamlSourceFocusNavigationReason::First:
-          case XamlSourceFocusNavigationReason::Last:
-          {
-              std::size_t Count = g_K7ControlList.size();
-              std::size_t Index = static_cast<std::size_t>(-1);
-              for (size_t i = 0; i < Count; ++i)
-              {
-                  if (this->_statusBarWindow == g_K7ControlList[i])
-                  {
-                      Index = i;
-                      break;
-                  }
-              }
-              if (static_cast<std::size_t>(-1) != Index)
-              {
-                  std::size_t NextIndex = (XamlSourceFocusNavigationReason::Last == Reason)
-                      ? ((Index == 0) ? (Count - 1) : (Index - 1))
-                      : ((Index + 1) % Count);
-                  ::SetFocus(g_K7ControlList[NextIndex]);
-              }
-              break;
-          }
-          default:
-              break;
-          }
-      });
+          &::K7ModernTakeFocusRequestedHandler);
   }
-
-  g_K7ControlList.push_back(_addressBarWindow);
-  g_K7ControlList.push_back(_listView);
-  g_K7ControlList.push_back(_statusBarWindow);
 
   // #ifndef UNDER_CE
   // if (g_ComCtl32Version >= MAKELONG(71, 4))

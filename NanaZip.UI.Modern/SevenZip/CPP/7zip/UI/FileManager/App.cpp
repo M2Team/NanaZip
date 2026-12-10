@@ -29,11 +29,178 @@
 
 #include "PropertyNameRes.h"
 
+// **************** NanaZip Modification Start ****************
 #include <NanaZip.Modern.h>
 #include <winrt/Windows.UI.Xaml.Hosting.h>
-#include <vector>
-// Note: All HWND should belong to the same main window thread.
-std::vector<HWND> g_K7ControlList;
+#include <windows.ui.xaml.hosting.desktopwindowxamlsource.h>
+
+namespace winrt
+{
+    using Windows::UI::Xaml::Hosting::DesktopWindowXamlSource;
+    using Windows::UI::Xaml::Hosting::
+        DesktopWindowXamlSourceTakeFocusRequestedEventArgs;
+    using Windows::UI::Xaml::Hosting::XamlSourceFocusNavigationReason;
+    using Windows::UI::Xaml::Hosting::XamlSourceFocusNavigationRequest;
+    using Windows::UI::Xaml::Input::KeyboardNavigationMode;
+}
+
+namespace
+{
+    HWND GetFirstChildWindow(
+        _In_ HWND ParentWindowHandle,
+        _In_ bool Previous)
+    {
+        HWND ChildWindowHandle = ::GetWindow(ParentWindowHandle, GW_CHILD);
+        if (ChildWindowHandle && Previous)
+        {
+            ChildWindowHandle = ::GetWindow(ChildWindowHandle, GW_HWNDLAST);
+        }
+        return ChildWindowHandle;
+    }
+
+    HWND FindNextTabStopWindow(
+        _In_ HWND RootWindowHandle,
+        _In_ HWND CurrentWindowHandle,
+        _In_ bool Previous)
+    {
+        if (!RootWindowHandle || !CurrentWindowHandle)
+        {
+            return nullptr;
+        }
+
+        UINT const SiblingCommand = Previous ? GW_HWNDPREV : GW_HWNDNEXT;
+        HWND CursorWindowHandle = CurrentWindowHandle;
+        bool WrappedAroundRoot = false;
+
+        for (;;)
+        {
+            HWND CandidateWindowHandle = ::GetWindow(
+                CursorWindowHandle,
+                SiblingCommand);
+            while (!CandidateWindowHandle)
+            {
+                HWND ParentWindowHandle = ::GetAncestor(
+                    CursorWindowHandle,
+                    GA_PARENT);
+                if (!ParentWindowHandle ||
+                    ParentWindowHandle == RootWindowHandle)
+                {
+                    if (WrappedAroundRoot)
+                    {
+                        return nullptr;
+                    }
+                    WrappedAroundRoot = true;
+                    CandidateWindowHandle = ::GetFirstChildWindow(
+                        RootWindowHandle,
+                        Previous);
+                    break;
+                }
+                CursorWindowHandle = ParentWindowHandle;
+                CandidateWindowHandle = ::GetWindow(
+                    CursorWindowHandle,
+                    SiblingCommand);
+            }
+
+            if (!CandidateWindowHandle)
+            {
+                return nullptr;
+            }
+
+            for (;;)
+            {
+                if (CandidateWindowHandle == CurrentWindowHandle)
+                {
+                    return nullptr;
+                }
+
+                LONG Style = ::GetWindowLongW(
+                    CandidateWindowHandle,
+                    GWL_STYLE);
+                if ((Style & (WS_VISIBLE | WS_DISABLED)) != WS_VISIBLE)
+                {
+                    break;
+                }
+
+                if (!::GetPropW(CandidateWindowHandle, L"XamlWindowSource") &&
+                    (::GetWindowLongW(
+                        CandidateWindowHandle,
+                        GWL_EXSTYLE) & WS_EX_CONTROLPARENT))
+                {
+                    HWND ChildWindowHandle = ::GetFirstChildWindow(
+                        CandidateWindowHandle,
+                        Previous);
+                    if (ChildWindowHandle)
+                    {
+                        CandidateWindowHandle = ChildWindowHandle;
+                        continue;
+                    }
+                    break;
+                }
+
+                if (Style & WS_TABSTOP)
+                {
+                    return CandidateWindowHandle;
+                }
+
+                break;
+            }
+
+            CursorWindowHandle = CandidateWindowHandle;
+        }
+    }
+}
+
+void K7ModernTakeFocusRequestedHandler(
+    winrt::DesktopWindowXamlSource const& sender,
+    winrt::DesktopWindowXamlSourceTakeFocusRequestedEventArgs const& e)
+{
+    winrt::XamlSourceFocusNavigationReason Reason = e.Request().Reason();
+    if (winrt::XamlSourceFocusNavigationReason::First != Reason &&
+        winrt::XamlSourceFocusNavigationReason::Last != Reason)
+    {
+        return;
+    }
+
+    winrt::com_ptr<IDesktopWindowXamlSourceNative> XamlSourceNative =
+        sender.try_as<IDesktopWindowXamlSourceNative>();
+    if (!XamlSourceNative)
+    {
+        return;
+    }
+
+    HWND IslandWindowHandle = nullptr;
+    if (FAILED(XamlSourceNative->get_WindowHandle(&IslandWindowHandle)) ||
+        !IslandWindowHandle)
+    {
+        return;
+    }
+
+    HWND CurrentWindowHandle = ::GetAncestor(IslandWindowHandle, GA_PARENT);
+    HWND RootWindowHandle = ::GetAncestor(CurrentWindowHandle, GA_ROOT);
+    HWND NextWindowHandle = ::FindNextTabStopWindow(
+        RootWindowHandle,
+        CurrentWindowHandle,
+        winrt::XamlSourceFocusNavigationReason::Last == Reason);
+    if (!NextWindowHandle)
+    {
+        return;
+    }
+
+    winrt::DesktopWindowXamlSource XamlSource = nullptr;
+    winrt::copy_from_abi(
+        XamlSource,
+        ::GetPropW(NextWindowHandle, L"XamlWindowSource"));
+    if (XamlSource)
+    {
+        XamlSource.NavigateFocus(
+            winrt::XamlSourceFocusNavigationRequest(Reason));
+    }
+    else
+    {
+        ::SetFocus(NextWindowHandle);
+    }
+}
+// **************** NanaZip Modification End ****************
 
 using namespace NWindows;
 using namespace NFile;
@@ -186,7 +353,7 @@ HRESULT CApp::Create(HWND hwnd, const UString &mainPath, const UString &arcForma
       WS_EX_NOREDIRECTIONBITMAP,
       L"Mile.Xaml.ContentWindow",
       nullptr,
-      WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+      WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP,
       0,
       0,
       ClientRect.right - ClientRect.left,
@@ -196,56 +363,16 @@ HRESULT CApp::Create(HWND hwnd, const UString &mainPath, const UString &arcForma
       nullptr,
       ::K7ModernCreateMainWindowToolBarPage(hwnd, g_MoreMenu));
 
-  g_K7ControlList.insert(g_K7ControlList.begin(), this->m_ToolBar);
-
   {
-      using winrt::Windows::UI::Xaml::Hosting::DesktopWindowXamlSource;
-      using winrt::Windows::UI::Xaml::Hosting::DesktopWindowXamlSourceTakeFocusRequestedEventArgs;
-      using winrt::Windows::UI::Xaml::Hosting::XamlSourceFocusNavigationReason;
-      using winrt::Windows::UI::Xaml::Input::KeyboardNavigationMode;
-
-      DesktopWindowXamlSource XamlSource = nullptr;
+      winrt::DesktopWindowXamlSource XamlSource = nullptr;
       winrt::copy_from_abi(
           XamlSource,
           ::GetPropW(this->m_ToolBar, L"XamlWindowSource"));
 
-      XamlSource.Content().TabFocusNavigation(KeyboardNavigationMode::Local);
-
+      XamlSource.Content().TabFocusNavigation(
+          winrt::KeyboardNavigationMode::Local);
       XamlSource.TakeFocusRequested(
-          [this](
-              DesktopWindowXamlSource const& sender,
-              DesktopWindowXamlSourceTakeFocusRequestedEventArgs const& e)
-      {
-          UNREFERENCED_PARAMETER(sender);
-          XamlSourceFocusNavigationReason Reason = e.Request().Reason();
-          switch (Reason)
-          {
-          case XamlSourceFocusNavigationReason::First:
-          case XamlSourceFocusNavigationReason::Last:
-          {
-              std::size_t Count = g_K7ControlList.size();
-              std::size_t Index = static_cast<std::size_t>(-1);
-              for (size_t i = 0; i < Count; ++i)
-              {
-                  if (this->m_ToolBar == g_K7ControlList[i])
-                  {
-                      Index = i;
-                      break;
-                  }
-              }
-              if (static_cast<std::size_t>(-1) != Index)
-              {
-                  std::size_t NextIndex = (XamlSourceFocusNavigationReason::Last == Reason)
-                      ? ((Index == 0) ? (Count - 1) : (Index - 1))
-                      : ((Index + 1) % Count);
-                  ::SetFocus(g_K7ControlList[NextIndex]);
-              }
-              break;
-          }
-          default:
-              break;
-          }
-      });
+          &::K7ModernTakeFocusRequestedHandler);
   }
 
   unsigned i;
