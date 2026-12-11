@@ -173,6 +173,7 @@
     <ClInclude Include="Mile.Helpers.Portable.Base.Unstaged.h" />
     <ClInclude Include="NanaZip.Codecs.h" />
     <ClInclude Include="NanaZip.Codecs.SevenZipWrapper.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.ExFat.h" />
     <ClInclude Include="NanaZip.Codecs.Specification.Fat.h" />
     <ClInclude Include="NanaZip.Codecs.Specification.Zealfs.h" />
     <ClInclude Include="Zstandard\common\allocations.h" />

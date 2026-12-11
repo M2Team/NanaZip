@@ -503,5 +503,6 @@
     <ClInclude Include="Zstandard\common\bmi2.h">
       <Filter>Zstandard\common</Filter>
     </ClInclude>
+    <ClInclude Include="NanaZip.Codecs.Specification.ExFat.h" />
   </ItemGroup>
 </Project>
