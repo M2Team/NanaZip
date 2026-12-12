@@ -108,6 +108,7 @@ namespace NanaZip::Codecs::Archive
     IInArchive* CreateZealfs();
     IInArchive* CreateWebAssembly();
     IInArchive* CreateLittlefs();
+    IInArchive* CreateExFat();
 }
 
 #endif // !NANAZIP_CODECS

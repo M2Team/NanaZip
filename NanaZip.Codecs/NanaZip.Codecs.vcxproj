@@ -57,6 +57,7 @@
     <ClCompile Include="Mile.Helpers.Portable.Base.Unstaged.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.DotNetSingleFile.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.ElectronAsar.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.ExFat.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Littlefs.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Romfs.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Ufs.cpp" />

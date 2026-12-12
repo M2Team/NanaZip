@@ -174,6 +174,20 @@ namespace
             false,
             NanaZip::Codecs::Archive::CreateLittlefs
         },
+        {
+            "exFAT",
+            "exfat img",
+            nullptr,
+            SevenZipHandlerFlagCreationTime |
+            SevenZipHandlerFlagAccessTime |
+            SevenZipHandlerFlagModifiedTime,
+            0,
+            reinterpret_cast<const std::uint8_t*>("EXFAT   "),
+            3,
+            8,
+            false,
+            NanaZip::Codecs::Archive::CreateExFat
+        },
     };
 
     const std::size_t g_ArchiversCount =
