@@ -16,6 +16,92 @@
 
 #include <Mile.Mobility.Portable.Types.h>
 
+// FAT compatible directory entry attribute and timestamp constants.
+
+#define FAT_DIRENT_ATTR_READ_ONLY 0x01
+#define FAT_DIRENT_ATTR_HIDDEN 0x02
+#define FAT_DIRENT_ATTR_SYSTEM 0x04
+#define FAT_DIRENT_ATTR_VOLUME_ID 0x08
+#define FAT_DIRENT_ATTR_DIRECTORY 0x10
+#define FAT_DIRENT_ATTR_ARCHIVE 0x20
+#define FAT_DIRENT_ATTR_DEVICE 0x40
+
+#define FAT_TIMESTAMP_BASE_YEAR 1980
+
+// Main and Backup Boot Region sector layout and signature constants.
+
+#define FPP_MAIN_BOOT_SECTOR_OFFSET 0
+#define FPP_BACKUP_BOOT_SECTOR_OFFSET 12
+#define FPP_BOOT_REGION_SECTOR_COUNT 12
+#define FPP_BOOT_CHECKSUM_SECTOR_INDEX 11
+#define FPP_MINIMUM_FAT_OFFSET 24
+
+#define FPP_FILESYSTEM_NAME "EXFAT   "
+#define FPP_FILESYSTEM_NAME_LENGTH 8
+
+#define FPP_MAJOR_REVISION 1
+
+#define FPP_MIN_BYTES_PER_SECTOR_SHIFT 9
+#define FPP_MAX_BYTES_PER_SECTOR_SHIFT 12
+#define FPP_MAX_CLUSTER_SHIFT 25
+
+#define FPP_BOOT_SIGNATURE 0xAA55
+#define FPP_EXTENDED_BOOT_SIGNATURE 0xAA550000U
+
+#define FPP_PERCENT_IN_USE_UNKNOWN 0xFF
+
+// FAT table entry and cluster index constants.
+
+#define FPP_FIRST_DATA_CLUSTER 2U
+#define FPP_MAXIMUM_CLUSTER_COUNT 0xFFFFFFF5U
+#define FPP_MAXIMUM_CLUSTER_INDEX 0xFFFFFFF6U
+
+#define FPP_CLUSTER_FREE 0x00000000U
+#define FPP_CLUSTER_BAD 0xFFFFFFF7U
+#define FPP_CLUSTER_MEDIA 0xFFFFFFF8U
+#define FPP_CLUSTER_LAST 0xFFFFFFFFU
+
+// Directory entry limits and flag constants.
+
+#define FPP_MAX_DIRECTORY_SIZE 0x10000000ULL
+#define FPP_MAX_VOLUME_LABEL_LENGTH 11
+#define FPP_FILE_NAME_CHARS_PER_ENTRY 15
+#define FPP_MAX_FILE_NAME_LENGTH 255
+#define FPP_MAX_FILE_NAME_ENTRIES 17
+#define FPP_MAX_SECONDARY_ENTRIES 255
+
+#define FPP_MAX_10MS_INCREMENT 199
+
+#define FPP_ALLOCATION_FLAG_POSSIBLE 0x01
+#define FPP_ALLOCATION_FLAG_NO_FAT_CHAIN 0x02
+
+#define FPP_BITMAP_FLAG_SECOND_BITMAP 0x01
+
+typedef enum _FPP_TYPE_CODE
+{
+    NeverUsed = 0x0,
+    Invalid = 0x80,
+    MinPrimaryCritical = 0x81,
+    BitmapType = 0x81,
+    UpCaseTableType = 0x82,
+    VolumeLabelType = 0x83,
+    EncryptionMetaDataType = 0x84,
+    FileType = 0x85,
+    MaxPrimaryCritical = 0x9F,
+    MinPrimaryBenign = 0xA0,
+    VolumeGUIDType = 0xA0,
+    DummyDirEntryType = 0xA1,
+    WindowsCePrimaryType = 0xA2,
+    MaxPrimaryBenign = 0xBF,
+    MinSecondaryCritical = 0xC0,
+    StreamType = 0xC0,
+    NameType = 0xC1,
+    WindowsCeSecondaryType = 0xC2,
+    MaxSecondaryCritical = 0xDF,
+    MinSecondaryBenign = 0xE0,
+    MaxSecondaryBenign = 0xFF,
+} FPP_TYPE_CODE, *PFPP_TYPE_CODE;
+
 typedef struct _FAT_TIME
 {
     MO_UINT16 DoubleSeconds : 5;
