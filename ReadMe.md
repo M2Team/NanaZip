@@ -126,8 +126,7 @@ Kenji Mouri
   - ROMFS file system image (Archiver, read-only)
   - ZealFS v1/v2 file system image (Archiver, read-only)
   - WebAssembly (WASM) binary file (Archiver, read-only)
-  - littlefs file system image (**Work In Progress**) (Archiver, only block
-    information can acquired)
+  - littlefs v1/v2 file system image (Archiver, read-only)
   - exFAT file system image (Archiver, read-only)
 - Provide additional security mitigations.
   - Enable Control Flow Guard (CFG) to all target binaries for mitigating ROP
