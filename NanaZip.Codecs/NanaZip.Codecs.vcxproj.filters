@@ -505,5 +505,6 @@
       <Filter>Zstandard\common</Filter>
     </ClInclude>
     <ClInclude Include="NanaZip.Codecs.Specification.ExFat.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.Littlefs.h" />
   </ItemGroup>
 </Project>
