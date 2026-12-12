@@ -124,7 +124,7 @@ Kenji Mouri
     compressed files in the bundle are not supported)
   - Electron Archive (asar) (Archiver, read-only)
   - ROMFS file system image (Archiver, read-only)
-  - ZealFS file system image (Archiver, read-only)
+  - ZealFS v1/v2 file system image (Archiver, read-only)
   - WebAssembly (WASM) binary file (Archiver, read-only)
   - littlefs file system image (**Work In Progress**) (Archiver, only block
     information can acquired)
