@@ -508,5 +508,6 @@
     <ClInclude Include="NanaZip.Codecs.Specification.ExFat.h" />
     <ClInclude Include="NanaZip.Codecs.Specification.Littlefs.h" />
     <ClInclude Include="NanaZip.Codecs.Specification.Zfs.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.StorageSpaces.h" />
   </ItemGroup>
 </Project>
