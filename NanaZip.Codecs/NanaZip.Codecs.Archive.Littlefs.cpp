@@ -97,6 +97,188 @@ namespace
         LITTLEFS_V2_MOVE_STATE MoveState = {};
         std::vector<V2Slot> Slots;
     };
+
+    std::uint32_t ComputeCrc32(
+        _In_ std::uint32_t InitialCrc,
+        _In_ const void* Buffer,
+        _In_ std::size_t Size)
+    {
+        static const std::uint32_t CrcTable[16] =
+        {
+            0x00000000U, 0x1DB71064U, 0x3B6E20C8U, 0x26D930ACU,
+            0x76DC4190U, 0x6B6B51F4U, 0x4DB26158U, 0x5005713CU,
+            0xEDB88320U, 0xF00F9344U, 0xD6D6A3E8U, 0xCB61B38CU,
+            0x9B64C2B0U, 0x86D3D2D4U, 0xA00AE278U, 0xBDBDF21CU,
+        };
+
+        std::uint32_t Crc = InitialCrc;
+        const std::uint8_t* Data =
+            reinterpret_cast<const std::uint8_t*>(Buffer);
+        for (std::size_t Index = 0; Index < Size; ++Index)
+        {
+            Crc = (Crc >> 4) ^ CrcTable[(Crc ^ (Data[Index] >> 0)) & 0x0FU];
+            Crc = (Crc >> 4) ^ CrcTable[(Crc ^ (Data[Index] >> 4)) & 0x0FU];
+        }
+        return Crc;
+    }
+
+    std::int32_t CompareSequence(
+        _In_ std::uint32_t Left,
+        _In_ std::uint32_t Right)
+    {
+        return static_cast<std::int32_t>(Left - Right);
+    }
+
+    std::uint32_t PopCount32(_In_ std::uint32_t Value)
+    {
+        Value = Value - ((Value >> 1) & 0x55555555U);
+        Value = (Value & 0x33333333U) + ((Value >> 2) & 0x33333333U);
+        return (((Value + (Value >> 4)) & 0x0F0F0F0FU) * 0x01010101U) >> 24;
+    }
+
+    std::uint32_t CountTrailingZeros32(_In_ std::uint32_t Value)
+    {
+        if (0 == Value)
+        {
+            return 32;
+        }
+        std::uint32_t Count = 0;
+        while (0 == (Value & 1U))
+        {
+            Value >>= 1;
+            ++Count;
+        }
+        return Count;
+    }
+
+    bool IsNullPair(_In_ const std::uint32_t Pair[2])
+    {
+        return (
+            LITTLEFS_NULL_BLOCK == Pair[0] ||
+            LITTLEFS_NULL_BLOCK == Pair[1]);
+    }
+
+    bool PairsShareBlock(
+        _In_ const std::uint32_t Left[2],
+        _In_ const std::uint32_t Right[2])
+    {
+        return (
+            Left[0] == Right[0] ||
+            Left[1] == Right[1] ||
+            Left[0] == Right[1] ||
+            Left[1] == Right[0]);
+    }
+
+    std::uint64_t MakePairKey(
+        _In_ std::uint32_t First,
+        _In_ std::uint32_t Second)
+    {
+        std::uint32_t Low = (std::min)(First, Second);
+        std::uint32_t High = (std::max)(First, Second);
+        return (static_cast<std::uint64_t>(High) << 32) | Low;
+    }
+
+    bool IsValidUtf8(
+        _In_ const char* Data,
+        _In_ std::size_t Length)
+    {
+        const std::uint8_t* Bytes =
+            reinterpret_cast<const std::uint8_t*>(Data);
+        std::size_t Index = 0;
+        while (Index < Length)
+        {
+            std::uint8_t Byte0 = Bytes[Index];
+            if (Byte0 < 0x80U)
+            {
+                if (Byte0 < 0x20U || 0x7FU == Byte0)
+                {
+                    return false;
+                }
+                ++Index;
+            }
+            else if ((Byte0 & 0xE0U) == 0xC0U)
+            {
+                if (Index + 1 >= Length)
+                {
+                    return false;
+                }
+                std::uint8_t Byte1 = Bytes[Index + 1];
+                if ((Byte1 & 0xC0U) != 0x80U || Byte0 < 0xC2U)
+                {
+                    return false;
+                }
+                Index += 2;
+            }
+            else if ((Byte0 & 0xF0U) == 0xE0U)
+            {
+                if (Index + 2 >= Length)
+                {
+                    return false;
+                }
+                std::uint8_t Byte1 = Bytes[Index + 1];
+                std::uint8_t Byte2 = Bytes[Index + 2];
+                if ((Byte1 & 0xC0U) != 0x80U || (Byte2 & 0xC0U) != 0x80U)
+                {
+                    return false;
+                }
+                if ((0xE0U == Byte0 && Byte1 < 0xA0U) ||
+                    (0xEDU == Byte0 && Byte1 >= 0xA0U))
+                {
+                    return false;
+                }
+                Index += 3;
+            }
+            else if ((Byte0 & 0xF8U) == 0xF0U)
+            {
+                if (Index + 3 >= Length)
+                {
+                    return false;
+                }
+                std::uint8_t Byte1 = Bytes[Index + 1];
+                std::uint8_t Byte2 = Bytes[Index + 2];
+                std::uint8_t Byte3 = Bytes[Index + 3];
+                if ((Byte1 & 0xC0U) != 0x80U ||
+                    (Byte2 & 0xC0U) != 0x80U ||
+                    (Byte3 & 0xC0U) != 0x80U)
+                {
+                    return false;
+                }
+                if ((0xF0U == Byte0 && Byte1 < 0x90U) ||
+                    (0xF4U == Byte0 && Byte1 >= 0x90U) ||
+                    Byte0 > 0xF4U)
+                {
+                    return false;
+                }
+                Index += 4;
+            }
+            else
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    std::uint32_t ComputeCtzBlockIndex(
+        _In_ std::uint32_t BlockSize,
+        _Inout_ PMO_UINT32 InOutOffset)
+    {
+        std::uint32_t Offset = *InOutOffset;
+        std::uint32_t EffectiveSize =
+            BlockSize - (2U * sizeof(std::uint32_t));
+        std::uint32_t Index = Offset / EffectiveSize;
+        if (0 == Index)
+        {
+            return 0;
+        }
+
+        std::uint32_t PointerOverhead =
+            4U * (::PopCount32(Index - 1U) + 2U);
+        Index = (Offset - PointerOverhead) / EffectiveSize;
+        *InOutOffset = Offset - (EffectiveSize * Index) -
+            (4U * ::PopCount32(Index));
+        return Index;
+    }
 }
 
 namespace NanaZip::Codecs::Archive
@@ -173,170 +355,6 @@ namespace NanaZip::Codecs::Archive
             return ::MoMileFixedIntegerReadBigEndian32(BaseAddress);
         }
 
-        static std::uint32_t ComputeCrc32(
-            std::uint32_t InitialCrc,
-            const void* Buffer,
-            std::size_t Size)
-        {
-            static const std::uint32_t CrcTable[16] =
-            {
-                0x00000000U, 0x1DB71064U, 0x3B6E20C8U, 0x26D930ACU,
-                0x76DC4190U, 0x6B6B51F4U, 0x4DB26158U, 0x5005713CU,
-                0xEDB88320U, 0xF00F9344U, 0xD6D6A3E8U, 0xCB61B38CU,
-                0x9B64C2B0U, 0x86D3D2D4U, 0xA00AE278U, 0xBDBDF21CU,
-            };
-
-            std::uint32_t Crc = InitialCrc;
-            const std::uint8_t* Data =
-                reinterpret_cast<const std::uint8_t*>(Buffer);
-            for (std::size_t i = 0; i < Size; ++i)
-            {
-                Crc = (Crc >> 4) ^ CrcTable[(Crc ^ (Data[i] >> 0)) & 0x0FU];
-                Crc = (Crc >> 4) ^ CrcTable[(Crc ^ (Data[i] >> 4)) & 0x0FU];
-            }
-            return Crc;
-        }
-
-        static std::int32_t CompareSequence(
-            std::uint32_t Left,
-            std::uint32_t Right)
-        {
-            return static_cast<std::int32_t>(Left - Right);
-        }
-
-        static std::uint32_t PopCount32(
-            std::uint32_t Value)
-        {
-            Value = Value - ((Value >> 1) & 0x55555555U);
-            Value = (Value & 0x33333333U) + ((Value >> 2) & 0x33333333U);
-            return (((Value + (Value >> 4)) & 0x0F0F0F0FU) * 0x01010101U) >> 24;
-        }
-
-        static std::uint32_t CountTrailingZeros32(
-            std::uint32_t Value)
-        {
-            if (0 == Value)
-            {
-                return 32;
-            }
-            std::uint32_t Count = 0;
-            while (0 == (Value & 1U))
-            {
-                Value >>= 1;
-                ++Count;
-            }
-            return Count;
-        }
-
-        static bool IsNullPair(
-            const std::uint32_t Pair[2])
-        {
-            return (
-                LITTLEFS_NULL_BLOCK == Pair[0] ||
-                LITTLEFS_NULL_BLOCK == Pair[1]);
-        }
-
-        static bool PairsShareBlock(
-            const std::uint32_t Left[2],
-            const std::uint32_t Right[2])
-        {
-            return (
-                Left[0] == Right[0] ||
-                Left[1] == Right[1] ||
-                Left[0] == Right[1] ||
-                Left[1] == Right[0]);
-        }
-
-        static std::uint64_t MakePairKey(
-            std::uint32_t First,
-            std::uint32_t Second)
-        {
-            std::uint32_t Low = (std::min)(First, Second);
-            std::uint32_t High = (std::max)(First, Second);
-            return (static_cast<std::uint64_t>(High) << 32) | Low;
-        }
-
-        static bool IsValidUtf8(
-            const char* Data,
-            std::size_t Length)
-        {
-            const std::uint8_t* Bytes =
-                reinterpret_cast<const std::uint8_t*>(Data);
-            std::size_t i = 0;
-            while (i < Length)
-            {
-                std::uint8_t b0 = Bytes[i];
-                if (b0 < 0x80U)
-                {
-                    if (b0 < 0x20U || 0x7FU == b0)
-                    {
-                        return false;
-                    }
-                    ++i;
-                }
-                else if ((b0 & 0xE0U) == 0xC0U)
-                {
-                    if (i + 1 >= Length)
-                    {
-                        return false;
-                    }
-                    std::uint8_t b1 = Bytes[i + 1];
-                    if ((b1 & 0xC0U) != 0x80U || b0 < 0xC2U)
-                    {
-                        return false;
-                    }
-                    i += 2;
-                }
-                else if ((b0 & 0xF0U) == 0xE0U)
-                {
-                    if (i + 2 >= Length)
-                    {
-                        return false;
-                    }
-                    std::uint8_t b1 = Bytes[i + 1];
-                    std::uint8_t b2 = Bytes[i + 2];
-                    if ((b1 & 0xC0U) != 0x80U || (b2 & 0xC0U) != 0x80U)
-                    {
-                        return false;
-                    }
-                    if ((0xE0U == b0 && b1 < 0xA0U) ||
-                        (0xEDU == b0 && b1 >= 0xA0U))
-                    {
-                        return false;
-                    }
-                    i += 3;
-                }
-                else if ((b0 & 0xF8U) == 0xF0U)
-                {
-                    if (i + 3 >= Length)
-                    {
-                        return false;
-                    }
-                    std::uint8_t b1 = Bytes[i + 1];
-                    std::uint8_t b2 = Bytes[i + 2];
-                    std::uint8_t b3 = Bytes[i + 3];
-                    if ((b1 & 0xC0U) != 0x80U ||
-                        (b2 & 0xC0U) != 0x80U ||
-                        (b3 & 0xC0U) != 0x80U)
-                    {
-                        return false;
-                    }
-                    if ((0xF0U == b0 && b1 < 0x90U) ||
-                        (0xF4U == b0 && b1 >= 0x90U) ||
-                        b0 > 0xF4U)
-                    {
-                        return false;
-                    }
-                    i += 4;
-                }
-                else
-                {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         bool ValidateEntryName(
             const char* RawName,
             std::size_t NameLength,
@@ -361,7 +379,7 @@ namespace NanaZip::Codecs::Archive
                 }
             }
 
-            if (!Littlefs::IsValidUtf8(RawName, NameLength))
+            if (!::IsValidUtf8(RawName, NameLength))
             {
                 return false;
             }
@@ -428,27 +446,6 @@ namespace NanaZip::Codecs::Archive
                 this->m_BlockSize);
         }
 
-        static std::uint32_t ComputeCtzBlockIndex(
-            std::uint32_t BlockSize,
-            PMO_UINT32 InOutOffset)
-        {
-            std::uint32_t Offset = *InOutOffset;
-            std::uint32_t EffectiveSize =
-                BlockSize - (2U * sizeof(std::uint32_t));
-            std::uint32_t Index = Offset / EffectiveSize;
-            if (0 == Index)
-            {
-                return 0;
-            }
-
-            std::uint32_t PointerOverhead =
-                4U * (Littlefs::PopCount32(Index - 1U) + 2U);
-            Index = (Offset - PointerOverhead) / EffectiveSize;
-            *InOutOffset = Offset - (EffectiveSize * Index) -
-                (4U * Littlefs::PopCount32(Index));
-            return Index;
-        }
-
         bool BuildCtzBlockList(
             std::uint32_t HeadBlock,
             std::uint32_t FileSize,
@@ -472,7 +469,7 @@ namespace NanaZip::Codecs::Archive
             }
 
             std::uint32_t LastByteOffset = FileSize - 1U;
-            std::uint32_t LastIndex = Littlefs::ComputeCtzBlockIndex(
+            std::uint32_t LastIndex = ::ComputeCtzBlockIndex(
                 this->m_BlockSize,
                 &LastByteOffset);
 
@@ -830,7 +827,7 @@ namespace NanaZip::Codecs::Archive
                     this->ReadUInt32(&RawHeader.Tail.Blocks[1]);
 
                 if (FoundValid &&
-                    Littlefs::CompareSequence(
+                    ::CompareSequence(
                         DecodedHeader.Revision,
                         BestHeader.Revision) < 0)
                 {
@@ -855,7 +852,7 @@ namespace NanaZip::Codecs::Archive
                     continue;
                 }
 
-                std::uint32_t Crc = Littlefs::ComputeCrc32(
+                std::uint32_t Crc = ::ComputeCrc32(
                     LITTLEFS_CRC_INITIAL_VALUE,
                     CandidateData.data(),
                     UsedBytes);
@@ -896,10 +893,10 @@ namespace NanaZip::Codecs::Archive
             std::uint32_t CurrentPair[2] = { DirPair[0], DirPair[1] };
             std::unordered_set<std::uint64_t> SeenPairsInDir;
 
-            while (!Littlefs::IsNullPair(CurrentPair))
+            while (!::IsNullPair(CurrentPair))
             {
                 std::uint64_t PairKey =
-                    Littlefs::MakePairKey(CurrentPair[0], CurrentPair[1]);
+                    ::MakePairKey(CurrentPair[0], CurrentPair[1]);
                 if (!SeenPairsInDir.insert(PairKey).second)
                 {
                     return false;
@@ -1008,16 +1005,15 @@ namespace NanaZip::Codecs::Archive
                                     &DirContent.Directory.Blocks[1]),
                             };
 
-                            if (Littlefs::IsNullPair(ChildPair) ||
+                            if (::IsNullPair(ChildPair) ||
                                 ChildPair[0] >= this->m_BlockCount ||
                                 ChildPair[1] >= this->m_BlockCount)
                             {
                                 return false;
                             }
 
-                            std::uint64_t ChildKey = Littlefs::MakePairKey(
-                                ChildPair[0],
-                                ChildPair[1]);
+                            std::uint64_t ChildKey =
+                                ::MakePairKey(ChildPair[0], ChildPair[1]);
                             if (!VisitedDirectories.insert(ChildKey).second)
                             {
                                 return false;
@@ -1218,19 +1214,19 @@ namespace NanaZip::Codecs::Archive
             std::unordered_set<std::uint64_t> NonMovedPayloads;
             {
                 std::unordered_set<std::uint64_t> SeenTailPairs;
-                SeenTailPairs.insert(Littlefs::MakePairKey(0, 1));
+                SeenTailPairs.insert(::MakePairKey(0, 1));
                 std::uint32_t TailCursor[2] =
                 {
                     SuperHeader.Tail.Blocks[0],
                     SuperHeader.Tail.Blocks[1],
                 };
 
-                while (!Littlefs::IsNullPair(TailCursor) &&
+                while (!::IsNullPair(TailCursor) &&
                     TailCursor[0] < this->m_BlockCount &&
                     TailCursor[1] < this->m_BlockCount)
                 {
                     std::uint64_t Key =
-                        Littlefs::MakePairKey(TailCursor[0], TailCursor[1]);
+                        ::MakePairKey(TailCursor[0], TailCursor[1]);
                     if (!SeenTailPairs.insert(Key).second)
                     {
                         break;
@@ -1310,11 +1306,10 @@ namespace NanaZip::Codecs::Archive
                 this->ReadUInt32(&SuperContent.RootDirectory.Blocks[1]),
             };
 
-            if (!Littlefs::IsNullPair(RootPair))
+            if (!::IsNullPair(RootPair))
             {
                 std::unordered_set<std::uint64_t> VisitedDirs;
-                VisitedDirs.insert(
-                    Littlefs::MakePairKey(RootPair[0], RootPair[1]));
+                VisitedDirs.insert(::MakePairKey(RootPair[0], RootPair[1]));
                 if (!this->TraverseV1Directory(
                     RootPair,
                     std::string(),
@@ -1377,7 +1372,7 @@ namespace NanaZip::Codecs::Archive
             std::uint32_t CommitCount = 0;
             std::uint32_t Offset = 0;
             std::uint32_t PrevTagValue = LITTLEFS_V2_INITIAL_TAG;
-            std::uint32_t Crc = Littlefs::ComputeCrc32(
+            std::uint32_t Crc = ::ComputeCrc32(
                 LITTLEFS_CRC_INITIAL_VALUE,
                 BlockBytes.data(),
                 sizeof(LITTLEFS_V2_METADATA_BLOCK_HEADER));
@@ -1411,7 +1406,7 @@ namespace NanaZip::Codecs::Archive
                     break;
                 }
 
-                Crc = Littlefs::ComputeCrc32(
+                Crc = ::ComputeCrc32(
                     Crc,
                     BlockBytes.data() + Offset,
                     sizeof(LITTLEFS_V2_METADATA_TAG));
@@ -1479,7 +1474,7 @@ namespace NanaZip::Codecs::Archive
                     continue;
                 }
 
-                Crc = Littlefs::ComputeCrc32(Crc, Payload, PayloadLength);
+                Crc = ::ComputeCrc32(Crc, Payload, PayloadLength);
 
                 if (LITTLEFS_V2_TYPE_SPLICE == Type1)
                 {
@@ -1709,7 +1704,7 @@ namespace NanaZip::Codecs::Archive
 
             std::size_t FirstIdx = 0;
             if (ReadOk[1] && (!ReadOk[0] ||
-                Littlefs::CompareSequence(Revisions[1], Revisions[0]) > 0))
+                ::CompareSequence(Revisions[1], Revisions[0]) > 0))
             {
                 FirstIdx = 1;
             }
@@ -1753,10 +1748,10 @@ namespace NanaZip::Codecs::Archive
             std::uint32_t CurrentPair[2] = { DirPair[0], DirPair[1] };
             std::unordered_set<std::uint64_t> SeenPairsInDir;
 
-            while (!Littlefs::IsNullPair(CurrentPair))
+            while (!::IsNullPair(CurrentPair))
             {
                 std::uint64_t PairKey =
-                    Littlefs::MakePairKey(CurrentPair[0], CurrentPair[1]);
+                    ::MakePairKey(CurrentPair[0], CurrentPair[1]);
                 if (!SeenPairsInDir.insert(PairKey).second)
                 {
                     return false;
@@ -1783,7 +1778,7 @@ namespace NanaZip::Codecs::Archive
                     Parsed.BackupBlock,
                 };
                 if (HasPendingMove &&
-                    Littlefs::PairsShareBlock(OrderedPair, PendingMovePair) &&
+                    ::PairsShareBlock(OrderedPair, PendingMovePair) &&
                     PendingMoveId < Parsed.Slots.size())
                 {
                     Parsed.Slots.erase(
@@ -1835,16 +1830,15 @@ namespace NanaZip::Codecs::Archive
                             return false;
                         }
 
-                        if (Littlefs::IsNullPair(Slot.Pair) ||
+                        if (::IsNullPair(Slot.Pair) ||
                             Slot.Pair[0] >= this->m_BlockCount ||
                             Slot.Pair[1] >= this->m_BlockCount)
                         {
                             return false;
                         }
 
-                        std::uint64_t ChildKey = Littlefs::MakePairKey(
-                            Slot.Pair[0],
-                            Slot.Pair[1]);
+                        std::uint64_t ChildKey =
+                            ::MakePairKey(Slot.Pair[0], Slot.Pair[1]);
                         if (!VisitedDirectories.insert(ChildKey).second)
                         {
                             return false;
@@ -2010,12 +2004,12 @@ namespace NanaZip::Codecs::Archive
 
             std::unordered_set<std::uint64_t> SeenThreadedPairs;
             std::uint32_t CursorPair[2] = { 0, 1 };
-            while (!Littlefs::IsNullPair(CursorPair) &&
+            while (!::IsNullPair(CursorPair) &&
                 CursorPair[0] < this->m_BlockCount &&
                 CursorPair[1] < this->m_BlockCount)
             {
                 std::uint64_t Key =
-                    Littlefs::MakePairKey(CursorPair[0], CursorPair[1]);
+                    ::MakePairKey(CursorPair[0], CursorPair[1]);
                 if (!SeenThreadedPairs.insert(Key).second)
                 {
                     break;
@@ -2074,7 +2068,7 @@ namespace NanaZip::Codecs::Archive
                 GlobalMove.MoveTag.Information.Id);
 
             std::unordered_set<std::uint64_t> VisitedDirs;
-            VisitedDirs.insert(Littlefs::MakePairKey(RootPair[0], RootPair[1]));
+            VisitedDirs.insert(::MakePairKey(RootPair[0], RootPair[1]));
             if (!this->TraverseV2Directory(
                 RootPair,
                 std::string(),
@@ -2312,7 +2306,7 @@ namespace NanaZip::Codecs::Archive
             {
                 std::uint32_t DataOffsetInBlock = (0 == BlockIdx)
                     ? 0U
-                    : (4U * (Littlefs::CountTrailingZeros32(
+                    : (4U * (::CountTrailingZeros32(
                         static_cast<std::uint32_t>(BlockIdx)) + 1U));
                 if (DataOffsetInBlock >= this->m_BlockSize)
                 {
