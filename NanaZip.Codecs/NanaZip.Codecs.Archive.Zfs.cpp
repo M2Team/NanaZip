@@ -13,6 +13,7 @@
 #include "NanaZip.Codecs.SevenZipWrapper.h"
 #include "NanaZip.Codecs.Specification.Zfs.h"
 
+#include <K7Base.h>
 #include <Mile.Helpers.CppBase.h>
 #include <Mile.Mobility.Utilities.FixedInteger.h>
 
@@ -165,170 +166,6 @@ namespace
         return true;
     }
 
-    const std::uint32_t g_Sha256Constants[64] =
-    {
-        0x428A2F98U, 0x71374491U, 0xB5C0FBCFU, 0xE9B5DBA5U,
-        0x3956C25BU, 0x59F111F1U, 0x923F82A4U, 0xAB1C5ED5U,
-        0xD807AA98U, 0x12835B01U, 0x243185BEU, 0x550C7DC3U,
-        0x72BE5D74U, 0x80DEB1FEU, 0x9BDC06A7U, 0xC19BF174U,
-        0xE49B69C1U, 0xEFBE4786U, 0x0FC19DC6U, 0x240CA1CCU,
-        0x2DE92C6FU, 0x4A7484AAU, 0x5CB0A9DCU, 0x76F988DAU,
-        0x983E5152U, 0xA831C66DU, 0xB00327C8U, 0xBF597FC7U,
-        0xC6E00BF3U, 0xD5A79147U, 0x06CA6351U, 0x14292967U,
-        0x27B70A85U, 0x2E1B2138U, 0x4D2C6DFCU, 0x53380D13U,
-        0x650A7354U, 0x766A0ABBU, 0x81C2C92EU, 0x92722C85U,
-        0xA2BFE8A1U, 0xA81A664BU, 0xC24B8B70U, 0xC76C51A3U,
-        0xD192E819U, 0xD6990624U, 0xF40E3585U, 0x106AA070U,
-        0x19A4C116U, 0x1E376C08U, 0x2748774CU, 0x34B0BCB5U,
-        0x391C0CB3U, 0x4ED8AA4AU, 0x5B9CCA4FU, 0x682E6FF3U,
-        0x748F82EEU, 0x78A5636FU, 0x84C87814U, 0x8CC70208U,
-        0x90BEFFFAU, 0xA4506CEBU, 0xBEF9A3F7U, 0xC67178F2U,
-    };
-
-    inline std::uint32_t RotateRight32(
-        std::uint32_t Value,
-        std::uint32_t Shift)
-    {
-        return (Value >> Shift) | (Value << (32U - Shift));
-    }
-
-    void Sha256TransformBlock(
-        PMO_UINT32 State,
-        const std::uint8_t* Block)
-    {
-        std::uint32_t Schedule[64] = {};
-        for (std::size_t i = 0; i < 16; ++i)
-        {
-            Schedule[i] = ::MoMileFixedIntegerReadBigEndian32(Block + (i * 4));
-        }
-
-        for (std::size_t i = 16; i < 64; ++i)
-        {
-            std::uint32_t S0 =
-                RotateRight32(Schedule[i - 15], 7) ^
-                RotateRight32(Schedule[i - 15], 18) ^
-                (Schedule[i - 15] >> 3);
-            std::uint32_t S1 =
-                RotateRight32(Schedule[i - 2], 17) ^
-                RotateRight32(Schedule[i - 2], 19) ^
-                (Schedule[i - 2] >> 10);
-            Schedule[i] = Schedule[i - 16] + S0 + Schedule[i - 7] + S1;
-        }
-
-        std::uint32_t A = State[0];
-        std::uint32_t B = State[1];
-        std::uint32_t C = State[2];
-        std::uint32_t D = State[3];
-        std::uint32_t E = State[4];
-        std::uint32_t F = State[5];
-        std::uint32_t G = State[6];
-        std::uint32_t H = State[7];
-
-        for (std::size_t i = 0; i < 64; ++i)
-        {
-            std::uint32_t Sigma1 =
-                RotateRight32(E, 6) ^
-                RotateRight32(E, 11) ^
-                RotateRight32(E, 25);
-            std::uint32_t Ch = (E & F) ^ ((~E) & G);
-            std::uint32_t Temp1 =
-                H + Sigma1 + Ch + g_Sha256Constants[i] + Schedule[i];
-            std::uint32_t Sigma0 =
-                RotateRight32(A, 2) ^
-                RotateRight32(A, 13) ^
-                RotateRight32(A, 22);
-            std::uint32_t Maj = (A & B) ^ (A & C) ^ (B & C);
-            std::uint32_t Temp2 = Sigma0 + Maj;
-
-            H = G;
-            G = F;
-            F = E;
-            E = D + Temp1;
-            D = C;
-            C = B;
-            B = A;
-            A = Temp1 + Temp2;
-        }
-
-        State[0] += A;
-        State[1] += B;
-        State[2] += C;
-        State[3] += D;
-        State[4] += E;
-        State[5] += F;
-        State[6] += G;
-        State[7] += H;
-    }
-
-    void ComputeSha256Words(
-        const std::uint8_t* Data,
-        std::size_t Size,
-        PMO_UINT64 OutWords)
-    {
-        MO_UINT32 State[8] =
-        {
-            0x6A09E667U, 0xBB67AE85U, 0x3C6EF372U, 0xA54FF53AU,
-            0x510E527FU, 0x9B05688CU, 0x1F83D9ABU, 0x5BE0CD19U,
-        };
-
-        std::size_t Offset = 0;
-        while (Offset + 64 <= Size)
-        {
-            Sha256TransformBlock(State, Data + Offset);
-            Offset += 64;
-        }
-
-        std::uint8_t Tail[128] = {};
-        std::size_t Remainder = Size - Offset;
-        if (Remainder > 0)
-        {
-            std::memcpy(Tail, Data + Offset, Remainder);
-        }
-        Tail[Remainder] = 0x80;
-
-        std::size_t PaddedBytes = (Remainder < 56) ? 64U : 128U;
-        std::uint64_t BitLength = static_cast<std::uint64_t>(Size) * 8ULL;
-        for (std::size_t i = 0; i < 8; ++i)
-        {
-            Tail[PaddedBytes - 1 - i] =
-                static_cast<std::uint8_t>(BitLength >> (i * 8));
-        }
-
-        Sha256TransformBlock(State, Tail);
-        if (128U == PaddedBytes)
-        {
-            Sha256TransformBlock(State, Tail + 64);
-        }
-
-        for (std::size_t i = 0; i < 4; ++i)
-        {
-            OutWords[i] =
-                (static_cast<MO_UINT64>(State[i * 2]) << 32) |
-                static_cast<MO_UINT64>(State[i * 2 + 1]);
-        }
-    }
-
-    void WriteHostEndian64(
-        PMO_UINT8 Destination,
-        std::uint64_t Value,
-        bool IsBigEndian)
-    {
-        if (IsBigEndian)
-        {
-            for (std::size_t i = 0; i < 8; ++i)
-            {
-                Destination[7 - i] = static_cast<MO_UINT8>(Value >> (i * 8));
-            }
-        }
-        else
-        {
-            for (std::size_t i = 0; i < 8; ++i)
-            {
-                Destination[i] = static_cast<MO_UINT8>(Value >> (i * 8));
-            }
-        }
-    }
-
     bool DecompressLzjb(
         const std::uint8_t* Source,
         std::size_t SourceSize,
@@ -440,6 +277,8 @@ namespace
     struct ParsedDnode
     {
         bool IsBigEndian = false;
+        std::uint16_t BonusLength = 0;
+        std::uint32_t DataBlockSize = 0;
         ZFS_DNODE_PHYS Raw = {};
     };
 
@@ -513,6 +352,298 @@ namespace
         std::string SymbolicLinkTarget;
         ParsedDnode DataDnode;
     };
+
+    std::uint32_t ReadXdrUInt32(
+        _In_ const void* BaseAddress)
+    {
+        return ::MoMileFixedIntegerReadBigEndian32(BaseAddress);
+    }
+
+    std::uint64_t ReadXdrUInt64(
+        _In_ const void* BaseAddress)
+    {
+        return ::MoMileFixedIntegerReadBigEndian64(BaseAddress);
+    }
+
+    HRESULT WriteSequentialStream(
+        _In_ ISequentialOutStream* Stream,
+        _In_ const void* Data,
+        _In_ std::size_t Size)
+    {
+        const std::uint8_t* Current =
+            static_cast<const std::uint8_t*>(Data);
+        std::size_t Remaining = Size;
+        while (Remaining > 0)
+        {
+            UINT32 RequestSize = static_cast<UINT32>(
+                (std::min)(
+                    Remaining,
+                    static_cast<std::size_t>(1U << 20)));
+            UINT32 Processed = 0;
+            HRESULT Result = Stream->Write(Current, RequestSize, &Processed);
+            if (FAILED(Result))
+            {
+                return Result;
+            }
+            if (0 == Processed)
+            {
+                return E_FAIL;
+            }
+            Current += Processed;
+            Remaining -= Processed;
+        }
+        return S_OK;
+    }
+
+    bool IsHoleBlockPointer(
+        ParsedBlockPointer const& Pointer)
+    {
+        return 0 == Pointer.Dva[0].Word0.Information.AllocatedSize;
+    }
+
+    bool ReadXdrString(
+        _In_ const std::uint8_t* Data,
+        _In_ std::size_t Size,
+        std::size_t& InOutOffset,
+        std::string& OutString)
+    {
+        if (InOutOffset + sizeof(MO_UINT32) > Size)
+        {
+            return false;
+        }
+
+        std::uint32_t Length = ::ReadXdrUInt32(Data + InOutOffset);
+        InOutOffset += sizeof(MO_UINT32);
+
+        std::size_t PaddedLength =
+            (static_cast<std::size_t>(Length) + 3U) &
+            ~static_cast<std::size_t>(3U);
+        if (Length > Size || PaddedLength > Size - InOutOffset)
+        {
+            return false;
+        }
+
+        OutString.assign(
+            reinterpret_cast<const char*>(Data + InOutOffset),
+            Length);
+        InOutOffset += PaddedLength;
+        return true;
+    }
+
+    bool ParseXdrNvlist(
+        _In_ const std::uint8_t* Data,
+        _In_ std::size_t Size,
+        std::size_t& InOutOffset,
+        _In_ bool IsVdevTreeNode,
+        _In_ std::uint32_t Depth,
+        LabelConfigInfo& InOutInfo)
+    {
+        if (Depth > 16U || InOutOffset + 8U > Size)
+        {
+            return false;
+        }
+
+        std::uint32_t NvlVersion = ::ReadXdrUInt32(Data + InOutOffset);
+        InOutOffset += 8U;
+        if (0 != NvlVersion)
+        {
+            return false;
+        }
+
+        for (;;)
+        {
+            if (InOutOffset + 8U > Size)
+            {
+                return false;
+            }
+
+            std::uint32_t EncodedSize =
+                ::ReadXdrUInt32(Data + InOutOffset);
+            std::uint32_t DecodedSize =
+                ::ReadXdrUInt32(Data + InOutOffset + 4U);
+            if (0 == EncodedSize && 0 == DecodedSize)
+            {
+                InOutOffset += 8U;
+                return true;
+            }
+
+            if (EncodedSize < 16U ||
+                0 != (EncodedSize & 3U) ||
+                EncodedSize > Size - InOutOffset)
+            {
+                return false;
+            }
+
+            const std::size_t PairEnd = InOutOffset + EncodedSize;
+            std::size_t Cursor = InOutOffset + 8U;
+
+            std::string Key;
+            if (!::ReadXdrString(Data, PairEnd, Cursor, Key) ||
+                Cursor + 8U > PairEnd)
+            {
+                return false;
+            }
+
+            std::uint32_t DataType = ::ReadXdrUInt32(Data + Cursor);
+            std::uint32_t ElementCount =
+                ::ReadXdrUInt32(Data + Cursor + 4U);
+            Cursor += 8U;
+
+            if (ZFS_NVPAIR_DATA_TYPE_UINT64 == DataType &&
+                1U == ElementCount &&
+                Cursor + 8U <= PairEnd)
+            {
+                std::uint64_t Value = ::ReadXdrUInt64(Data + Cursor);
+                if (!IsVdevTreeNode)
+                {
+                    if ("version" == Key)
+                    {
+                        InOutInfo.Version = Value;
+                    }
+                    else if ("state" == Key)
+                    {
+                        InOutInfo.PoolState = Value;
+                    }
+                    else if ("txg" == Key)
+                    {
+                        InOutInfo.LabelTransactionGroup = Value;
+                    }
+                    else if ("pool_guid" == Key)
+                    {
+                        InOutInfo.PoolGuid = Value;
+                    }
+                    else if ("top_guid" == Key)
+                    {
+                        InOutInfo.TopGuid = Value;
+                    }
+                    else if ("guid" == Key)
+                    {
+                        InOutInfo.LeafGuid = Value;
+                    }
+                }
+                else if (1U == Depth)
+                {
+                    if ("id" == Key)
+                    {
+                        InOutInfo.TopVdevId = Value;
+                    }
+                    else if ("ashift" == Key)
+                    {
+                        InOutInfo.Ashift = Value;
+                    }
+                    else if ("asize" == Key)
+                    {
+                        InOutInfo.AllocatableSize = Value;
+                    }
+                }
+            }
+            else if (ZFS_NVPAIR_DATA_TYPE_STRING == DataType &&
+                1U == ElementCount)
+            {
+                std::string Value;
+                if (!::ReadXdrString(Data, PairEnd, Cursor, Value))
+                {
+                    return false;
+                }
+                if (!IsVdevTreeNode && "name" == Key)
+                {
+                    InOutInfo.PoolName = Value;
+                }
+                else if (IsVdevTreeNode && 1U == Depth && "type" == Key)
+                {
+                    InOutInfo.TopVdevType = Value;
+                }
+            }
+            else if (ZFS_NVPAIR_DATA_TYPE_NVLIST == DataType &&
+                1U == ElementCount)
+            {
+                bool NextIsVdevTree =
+                    IsVdevTreeNode || ("vdev_tree" == Key);
+                std::uint32_t NextDepth =
+                    NextIsVdevTree ? (Depth + 1U) : Depth;
+                if (!::ParseXdrNvlist(
+                    Data,
+                    PairEnd,
+                    Cursor,
+                    NextIsVdevTree,
+                    NextDepth,
+                    InOutInfo))
+                {
+                    return false;
+                }
+            }
+
+            InOutOffset = PairEnd;
+        }
+    }
+
+    bool ParsePackedNvlistBuffer(
+        _In_ const std::uint8_t* Buffer,
+        _In_ std::size_t BufferSize,
+        LabelConfigInfo& OutInfo)
+    {
+        OutInfo = LabelConfigInfo();
+        if (BufferSize < sizeof(ZFS_NVLIST_HEADER) + 16U)
+        {
+            return false;
+        }
+
+        ZFS_NVLIST_HEADER Header = {};
+        std::memcpy(&Header, Buffer, sizeof(Header));
+        if (ZFS_NVLIST_ENCODE_XDR != Header.Encoding)
+        {
+            return false;
+        }
+
+        std::size_t Offset = sizeof(ZFS_NVLIST_HEADER);
+        if (!::ParseXdrNvlist(
+            Buffer,
+            BufferSize,
+            Offset,
+            false,
+            0,
+            OutInfo))
+        {
+            return false;
+        }
+
+        OutInfo.Valid = (0 != OutInfo.Version);
+        return OutInfo.Valid;
+    }
+
+    const std::uint8_t* GetDnodeBonusPointer(
+        ParsedDnode const& Dnode)
+    {
+        if (Dnode.Raw.BlockPointerCount < ZFS_DNODE_MIN_BLKPTR ||
+            Dnode.Raw.BlockPointerCount > ZFS_DNODE_MAX_BLKPTR)
+        {
+            return nullptr;
+        }
+        std::size_t Offset =
+            static_cast<std::size_t>(Dnode.Raw.BlockPointerCount) *
+            sizeof(ZFS_BLOCK_POINTER);
+        if (Offset + Dnode.BonusLength > sizeof(Dnode.Raw.Payload))
+        {
+            return nullptr;
+        }
+        return Dnode.Raw.Payload + Offset;
+    }
+
+    bool FindZapUInt64(
+        std::vector<ZapAttribute> const& Attributes,
+        _In_ const char* Name,
+        _Out_ PMO_UINT64 OutValue)
+    {
+        for (ZapAttribute const& Attr : Attributes)
+        {
+            if (Attr.Name == Name && !Attr.Integers.empty())
+            {
+                *OutValue = Attr.Integers[0];
+                return true;
+            }
+        }
+        return false;
+    }
 }
 
 namespace NanaZip::Codecs::Archive
@@ -523,6 +654,7 @@ namespace NanaZip::Codecs::Archive
 
         IInStream* m_FileStream = nullptr;
         bool m_IsInitialized = false;
+        bool m_IsCurrentBlockBigEndian = false;
         std::uint64_t m_PoolVersion = 0;
         std::uint64_t m_PhysicalSize = 0;
         std::uint64_t m_AllocatableSize = 0;
@@ -539,80 +671,427 @@ namespace NanaZip::Codecs::Archive
 
     private:
 
-        static std::uint8_t ReadUInt8(
-            const void* BaseAddress)
+        std::uint8_t ReadUInt8(
+            _In_ const void* BaseAddress)
         {
             return ::MoMileFixedIntegerRead8(BaseAddress);
         }
 
-        static std::uint16_t ReadUInt16(
-            const void* BaseAddress,
-            bool IsBigEndian)
+        std::uint16_t ReadUInt16(
+            _In_ const void* BaseAddress)
         {
-            return IsBigEndian
+            return this->m_IsCurrentBlockBigEndian
                 ? ::MoMileFixedIntegerReadBigEndian16(BaseAddress)
                 : ::MoMileFixedIntegerReadLittleEndian16(BaseAddress);
         }
 
-        static std::uint32_t ReadUInt32(
-            const void* BaseAddress,
-            bool IsBigEndian)
+        std::uint32_t ReadUInt32(
+            _In_ const void* BaseAddress)
         {
-            return IsBigEndian
+            return this->m_IsCurrentBlockBigEndian
                 ? ::MoMileFixedIntegerReadBigEndian32(BaseAddress)
                 : ::MoMileFixedIntegerReadLittleEndian32(BaseAddress);
         }
 
-        static std::uint64_t ReadUInt64(
-            const void* BaseAddress,
-            bool IsBigEndian)
+        std::uint64_t ReadUInt64(
+            _In_ const void* BaseAddress)
         {
-            return IsBigEndian
+            return this->m_IsCurrentBlockBigEndian
                 ? ::MoMileFixedIntegerReadBigEndian64(BaseAddress)
                 : ::MoMileFixedIntegerReadLittleEndian64(BaseAddress);
         }
 
-        static std::int8_t ReadInt8(
-            const void* BaseAddress)
+        std::int8_t ReadInt8(
+            _In_ const void* BaseAddress)
         {
-            return static_cast<std::int8_t>(
-                ::MoMileFixedIntegerRead8(BaseAddress));
+            return static_cast<std::int8_t>(this->ReadUInt8(BaseAddress));
         }
 
-        static std::int16_t ReadInt16(
-            const void* BaseAddress,
-            bool IsBigEndian)
+        std::int16_t ReadInt16(
+            _In_ const void* BaseAddress)
         {
-            return static_cast<std::int16_t>(
-                Zfs::ReadUInt16(BaseAddress, IsBigEndian));
+            return static_cast<std::int16_t>(this->ReadUInt16(BaseAddress));
         }
 
-        static std::int32_t ReadInt32(
-            const void* BaseAddress,
-            bool IsBigEndian)
+        std::int32_t ReadInt32(
+            _In_ const void* BaseAddress)
         {
-            return static_cast<std::int32_t>(
-                Zfs::ReadUInt32(BaseAddress, IsBigEndian));
+            return static_cast<std::int32_t>(this->ReadUInt32(BaseAddress));
         }
 
-        static std::int64_t ReadInt64(
-            const void* BaseAddress,
-            bool IsBigEndian)
+        std::int64_t ReadInt64(
+            _In_ const void* BaseAddress)
         {
-            return static_cast<std::int64_t>(
-                Zfs::ReadUInt64(BaseAddress, IsBigEndian));
+            return static_cast<std::int64_t>(this->ReadUInt64(BaseAddress));
         }
 
-        static std::uint32_t ReadXdrUInt32(
-            const void* BaseAddress)
+        void DecodeDnode(
+            _In_ const void* BaseAddress,
+            ParsedDnode& Dnode)
         {
-            return ::MoMileFixedIntegerReadBigEndian32(BaseAddress);
+            std::memcpy(&Dnode.Raw, BaseAddress, sizeof(Dnode.Raw));
+            Dnode.IsBigEndian = this->m_IsCurrentBlockBigEndian;
+            Dnode.BonusLength = this->ReadUInt16(&Dnode.Raw.BonusLength);
+            Dnode.DataBlockSize =
+                this->ReadUInt16(&Dnode.Raw.DataBlockSizeSectors) *
+                ZFS_SECTOR_SIZE;
         }
 
-        static std::uint64_t ReadXdrUInt64(
-            const void* BaseAddress)
+        ParsedBlockPointer DecodeBlockPointer(
+            ZFS_BLOCK_POINTER const& RawPointer)
         {
-            return ::MoMileFixedIntegerReadBigEndian64(BaseAddress);
+            ParsedBlockPointer Result;
+            for (std::size_t Index = 0;
+                Index < ZFS_BLOCK_POINTER_MAX_DVAS;
+                ++Index)
+            {
+                Result.Dva[Index].Word0.Value = this->ReadUInt64(
+                    &RawPointer.Dva[Index].Word0.Value);
+                Result.Dva[Index].Word1.Value = this->ReadUInt64(
+                    &RawPointer.Dva[Index].Word1.Value);
+            }
+            Result.Properties.Value = this->ReadUInt64(
+                &RawPointer.Properties.Value);
+            Result.BirthTransactionGroup = this->ReadUInt64(
+                &RawPointer.BirthTransactionGroup);
+            Result.FillCount = this->ReadUInt64(&RawPointer.FillCount);
+            Result.RawChecksum = RawPointer.Checksum;
+            for (std::size_t Index = 0; Index < 4; ++Index)
+            {
+                Result.DecodedChecksum.Words[Index] = this->ReadUInt64(
+                    &RawPointer.Checksum.Words[Index]);
+            }
+            return Result;
+        }
+
+        bool VerifyBlockChecksum(
+            _In_ const std::uint8_t* Data,
+            _In_ std::size_t Size,
+            _In_ std::uint8_t ChecksumType,
+            ZFS_ZIO_CHECKSUM const& DecodedExpected,
+            ZFS_ZIO_CHECKSUM const& RawExpected)
+        {
+            if (ZFS_CHECKSUM_OFF == ChecksumType)
+            {
+                return true;
+            }
+
+            if (ZFS_CHECKSUM_ON == ChecksumType ||
+                ZFS_CHECKSUM_ZILOG == ChecksumType ||
+                ZFS_CHECKSUM_FLETCHER_2 == ChecksumType)
+            {
+                if (0 != (Size % 16U))
+                {
+                    return false;
+                }
+                std::uint64_t A0 = 0;
+                std::uint64_t A1 = 0;
+                std::uint64_t B0 = 0;
+                std::uint64_t B1 = 0;
+                for (std::size_t Pos = 0; Pos < Size; Pos += 16U)
+                {
+                    A0 += this->ReadUInt64(Data + Pos);
+                    A1 += this->ReadUInt64(Data + Pos + 8U);
+                    B0 += A0;
+                    B1 += A1;
+                }
+                return A0 == DecodedExpected.Words[0] &&
+                    A1 == DecodedExpected.Words[1] &&
+                    B0 == DecodedExpected.Words[2] &&
+                    B1 == DecodedExpected.Words[3];
+            }
+
+            if (ZFS_CHECKSUM_FLETCHER_4 == ChecksumType)
+            {
+                if (0 != (Size % 4U))
+                {
+                    return false;
+                }
+                std::uint64_t A = 0;
+                std::uint64_t B = 0;
+                std::uint64_t C = 0;
+                std::uint64_t D = 0;
+                for (std::size_t Pos = 0; Pos < Size; Pos += 4U)
+                {
+                    A += this->ReadUInt32(Data + Pos);
+                    B += A;
+                    C += B;
+                    D += C;
+                }
+                return A == DecodedExpected.Words[0] &&
+                    B == DecodedExpected.Words[1] &&
+                    C == DecodedExpected.Words[2] &&
+                    D == DecodedExpected.Words[3];
+            }
+
+            if (ZFS_CHECKSUM_LABEL == ChecksumType ||
+                ZFS_CHECKSUM_GANG_HEADER == ChecksumType ||
+                ZFS_CHECKSUM_SHA256 == ChecksumType)
+            {
+                if (Size > MO_UINT32_MAX)
+                {
+                    return false;
+                }
+
+                K7_BASE_HASH_HANDLE HashHandle = nullptr;
+                if (MO_RESULT_SUCCESS_OK != ::K7BaseHashCreate(
+                    &HashHandle,
+                    K7_BASE_HASH_ALGORITHM_SHA256,
+                    nullptr,
+                    0))
+                {
+                    return false;
+                }
+
+                ZFS_ZIO_CHECKSUM Digest = {};
+                MO_RESULT Result = ::K7BaseHashUpdate(
+                    HashHandle,
+                    const_cast<PMO_UINT8>(Data),
+                    static_cast<MO_UINT32>(Size));
+                if (MO_RESULT_SUCCESS_OK == Result)
+                {
+                    Result = ::K7BaseHashFinal(
+                        HashHandle,
+                        &Digest,
+                        sizeof(Digest));
+                }
+                ::K7BaseHashDestroy(HashHandle);
+                if (MO_RESULT_SUCCESS_OK != Result)
+                {
+                    return false;
+                }
+
+                for (std::size_t Index = 0; Index < 4; ++Index)
+                {
+                    std::uint64_t Word = ::MoMileFixedIntegerReadBigEndian64(
+                        &Digest.Words[Index]);
+                    if (DecodedExpected.Words[Index] != Word)
+                    {
+                        return 0 == std::memcmp(
+                            &Digest,
+                            &RawExpected,
+                            sizeof(Digest));
+                    }
+                }
+                return true;
+            }
+
+            return false;
+        }
+
+        bool VerifySelfChecksummingSha256Block(
+            _In_ const void* BaseAddress,
+            _In_ std::size_t BlockSize,
+            _In_ std::uint64_t SeedOffsetPrimary,
+            _In_ std::uint64_t SeedOffsetAlternate)
+        {
+            if (BlockSize < sizeof(ZFS_ZIO_BLOCK_TAIL))
+            {
+                return false;
+            }
+
+            const std::uint8_t* Block =
+                static_cast<const std::uint8_t*>(BaseAddress);
+            const std::size_t TailOffset =
+                BlockSize - sizeof(ZFS_ZIO_BLOCK_TAIL);
+            ZFS_ZIO_BLOCK_TAIL RawTail = {};
+            std::memcpy(&RawTail, Block + TailOffset, sizeof(RawTail));
+
+            if (ZFS_ZIO_BLOCK_TAIL_MAGIC != this->ReadUInt64(&RawTail.Magic))
+            {
+                return false;
+            }
+
+            ZFS_ZIO_CHECKSUM DecodedExpected = {};
+            for (std::size_t Index = 0; Index < 4; ++Index)
+            {
+                DecodedExpected.Words[Index] = this->ReadUInt64(
+                    &RawTail.Checksum.Words[Index]);
+            }
+
+            std::vector<std::uint8_t> Scratch(Block, Block + BlockSize);
+            std::uint8_t* Seed = Scratch.data() + TailOffset +
+                sizeof(RawTail.Magic);
+            std::memset(Seed, 0, sizeof(RawTail.Checksum));
+            auto VerifySeed = [&](_In_ std::uint64_t Offset)
+            {
+                if (this->m_IsCurrentBlockBigEndian)
+                {
+                    ::MoMileFixedIntegerWriteBigEndian64(Seed, Offset);
+                }
+                else
+                {
+                    ::MoMileFixedIntegerWriteLittleEndian64(Seed, Offset);
+                }
+
+                return this->VerifyBlockChecksum(
+                    Scratch.data(),
+                    Scratch.size(),
+                    ZFS_CHECKSUM_SHA256,
+                    DecodedExpected,
+                    RawTail.Checksum);
+            };
+
+            return VerifySeed(SeedOffsetPrimary) ||
+                (SeedOffsetAlternate != SeedOffsetPrimary &&
+                    VerifySeed(SeedOffsetAlternate));
+        }
+
+        bool ReadFatZapArrayChain(
+            _In_ const std::uint8_t* ChunksBase,
+            _In_ std::size_t NumChunks,
+            _In_ std::uint16_t StartChunk,
+            _In_ std::size_t ByteLength,
+            std::vector<std::uint8_t>& OutBytes)
+        {
+            OutBytes.clear();
+            OutBytes.reserve(ByteLength);
+
+            std::uint16_t CurrentChunk = StartChunk;
+            std::uint32_t Steps = 0;
+            while (OutBytes.size() < ByteLength)
+            {
+                if (ZFS_ZAP_LEAF_CHAIN_END == CurrentChunk ||
+                    CurrentChunk >= NumChunks ||
+                    ++Steps > g_MaximumZapChunksPerEntry)
+                {
+                    return false;
+                }
+
+                ZFS_ZAP_LEAF_ARRAY ArrayChunk = {};
+                std::memcpy(
+                    &ArrayChunk,
+                    ChunksBase + (CurrentChunk * ZFS_ZAP_LEAF_CHUNK_SIZE),
+                    sizeof(ArrayChunk));
+                if (ZFS_ZAP_LEAF_CHUNK_ARRAY != ArrayChunk.Type)
+                {
+                    return false;
+                }
+
+                std::size_t Remaining = ByteLength - OutBytes.size();
+                std::size_t CopyCount = (std::min)(
+                    Remaining,
+                    static_cast<std::size_t>(ZFS_ZAP_LEAF_ARRAY_BYTES));
+                OutBytes.insert(
+                    OutBytes.end(),
+                    ArrayChunk.Array,
+                    ArrayChunk.Array + CopyCount);
+
+                CurrentChunk = this->ReadUInt16(&ArrayChunk.NextChunk);
+            }
+
+            return true;
+        }
+
+        bool ReadZnode(
+            ParsedDnode const& Dnode,
+            SaTables const& Tables,
+            ZFS_ZNODE_PHYS& Znode,
+            const std::uint8_t*& InlineData,
+            std::size_t& InlineSize)
+        {
+            this->m_IsCurrentBlockBigEndian = Dnode.IsBigEndian;
+            const std::uint8_t* Bonus = ::GetDnodeBonusPointer(Dnode);
+            std::size_t Size = Dnode.BonusLength;
+            if (!Bonus)
+            {
+                return false;
+            }
+            if (g_SaBonusType != Dnode.Raw.BonusType)
+            {
+                if (Size < sizeof(Znode))
+                {
+                    return false;
+                }
+                std::memcpy(&Znode, Bonus, sizeof(Znode));
+                InlineData = Bonus + sizeof(Znode);
+                InlineSize = Size - sizeof(Znode);
+                return true;
+            }
+
+            // Inline SA: low 10 bits select the layout, high bits give the
+            // header length in 8-byte units. Variable lengths start at byte 6.
+            if (Size < 8 || g_SaMagic != this->ReadUInt32(Bonus))
+            {
+                return false;
+            }
+            std::uint16_t Info = this->ReadUInt16(Bonus + 4);
+            auto Layout = Tables.Layouts.find(std::to_string(Info & 0x3FFU));
+            std::size_t HeaderSize = (Info >> 10) * 8U;
+            if (Layout == Tables.Layouts.end() ||
+                HeaderSize < 8 || HeaderSize > Size)
+            {
+                return false;
+            }
+
+            // Keep the original byte order for the existing znode reader.
+            const struct
+            {
+                const char* Name;
+                void* Data;
+                std::size_t Size;
+            } Fields[] =
+            {
+                { "ZPL_MODE", &Znode.Mode, sizeof(Znode.Mode) },
+                { "ZPL_SIZE", &Znode.Size, sizeof(Znode.Size) },
+                { "ZPL_LINKS", &Znode.Links, sizeof(Znode.Links) },
+                { "ZPL_UID", &Znode.UserId, sizeof(Znode.UserId) },
+                { "ZPL_GID", &Znode.GroupId, sizeof(Znode.GroupId) },
+                { "ZPL_ATIME", Znode.AccessTime, sizeof(Znode.AccessTime) },
+                { "ZPL_MTIME", Znode.ModifiedTime, sizeof(Znode.ModifiedTime) },
+                { "ZPL_CTIME", Znode.ChangeTime, sizeof(Znode.ChangeTime) },
+                {
+                    "ZPL_CRTIME",
+                    Znode.CreationTime,
+                    sizeof(Znode.CreationTime)
+                },
+            };
+            bool HasSize = false;
+            std::size_t Offset = HeaderSize;
+            std::size_t LengthOffset = 6;
+            for (std::uint64_t Id : Layout->second)
+            {
+                auto It = Tables.Registry.find(Id);
+                if (It == Tables.Registry.end())
+                {
+                    return false;
+                }
+                SaTables::Attribute const& Attr = It->second;
+                std::size_t Length = Attr.Size;
+                if (0 == Length)
+                {
+                    if (LengthOffset + 2 > HeaderSize)
+                    {
+                        return false;
+                    }
+                    Length = this->ReadUInt16(Bonus + LengthOffset);
+                    LengthOffset += 2;
+                }
+                if (Offset + Length > Size)
+                {
+                    return false;
+                }
+                if ("ZPL_SYMLINK" == Attr.Name)
+                {
+                    InlineData = Bonus + Offset;
+                    InlineSize = Length;
+                }
+                for (auto const& Field : Fields)
+                {
+                    if (Attr.Name == Field.Name)
+                    {
+                        if (Length != Field.Size)
+                        {
+                            return false;
+                        }
+                        std::memcpy(Field.Data, Bonus + Offset, Length);
+                        HasSize = HasSize || Field.Data == &Znode.Size;
+                        break;
+                    }
+                }
+                Offset = (Offset + Length + 7U) & ~static_cast<std::size_t>(7U);
+            }
+            return HasSize && 0 != Znode.Mode;
         }
 
         HRESULT ReadFileStream(
@@ -656,461 +1135,10 @@ namespace NanaZip::Codecs::Archive
             return (TotalBytesRead == BytesToRead) ? S_OK : S_FALSE;
         }
 
-        static HRESULT WriteSequentialStream(
-            ISequentialOutStream* Stream,
-            const void* Data,
-            std::size_t Size)
-        {
-            const std::uint8_t* Current =
-                static_cast<const std::uint8_t*>(Data);
-            std::size_t Remaining = Size;
-            while (Remaining > 0)
-            {
-                UINT32 RequestSize = static_cast<UINT32>(
-                    (std::min)(
-                        Remaining,
-                        static_cast<std::size_t>(1U << 20)));
-                UINT32 Processed = 0;
-                HRESULT hr = Stream->Write(Current, RequestSize, &Processed);
-                if (FAILED(hr))
-                {
-                    return hr;
-                }
-                if (0 == Processed)
-                {
-                    return E_FAIL;
-                }
-                Current += Processed;
-                Remaining -= Processed;
-            }
-            return S_OK;
-        }
-
-        static ParsedBlockPointer DecodeBlockPointer(
-            ZFS_BLOCK_POINTER const& RawPointer,
-            bool ParentIsBigEndian)
-        {
-            ParsedBlockPointer Result;
-            for (std::size_t i = 0; i < ZFS_BLOCK_POINTER_MAX_DVAS; ++i)
-            {
-                Result.Dva[i].Word0.Value = Zfs::ReadUInt64(
-                    &RawPointer.Dva[i].Word0.Value,
-                    ParentIsBigEndian);
-                Result.Dva[i].Word1.Value = Zfs::ReadUInt64(
-                    &RawPointer.Dva[i].Word1.Value,
-                    ParentIsBigEndian);
-            }
-            Result.Properties.Value = Zfs::ReadUInt64(
-                &RawPointer.Properties.Value,
-                ParentIsBigEndian);
-            Result.BirthTransactionGroup = Zfs::ReadUInt64(
-                &RawPointer.BirthTransactionGroup,
-                ParentIsBigEndian);
-            Result.FillCount = Zfs::ReadUInt64(
-                &RawPointer.FillCount,
-                ParentIsBigEndian);
-            Result.RawChecksum = RawPointer.Checksum;
-            for (std::size_t i = 0; i < 4; ++i)
-            {
-                Result.DecodedChecksum.Words[i] = Zfs::ReadUInt64(
-                    &RawPointer.Checksum.Words[i],
-                    ParentIsBigEndian);
-            }
-            return Result;
-        }
-
-        static bool IsHoleBlockPointer(
-            ParsedBlockPointer const& Pointer)
-        {
-            return 0 == Pointer.Dva[0].Word0.Information.AllocatedSize;
-        }
-
-        static bool VerifyBlockChecksum(
-            const std::uint8_t* Data,
-            std::size_t Size,
-            std::uint8_t ChecksumType,
-            bool DataIsBigEndian,
-            ZFS_ZIO_CHECKSUM const& DecodedExpected,
-            ZFS_ZIO_CHECKSUM const& RawExpected)
-        {
-            if (ZFS_CHECKSUM_OFF == ChecksumType)
-            {
-                return true;
-            }
-
-            if (ZFS_CHECKSUM_ON == ChecksumType ||
-                ZFS_CHECKSUM_ZILOG == ChecksumType ||
-                ZFS_CHECKSUM_FLETCHER_2 == ChecksumType)
-            {
-                if (0 != (Size % 16U))
-                {
-                    return false;
-                }
-                std::uint64_t A0 = 0;
-                std::uint64_t A1 = 0;
-                std::uint64_t B0 = 0;
-                std::uint64_t B1 = 0;
-                for (std::size_t Pos = 0; Pos < Size; Pos += 16U)
-                {
-                    A0 += Zfs::ReadUInt64(Data + Pos, DataIsBigEndian);
-                    A1 += Zfs::ReadUInt64(Data + Pos + 8U, DataIsBigEndian);
-                    B0 += A0;
-                    B1 += A1;
-                }
-                return A0 == DecodedExpected.Words[0] &&
-                    A1 == DecodedExpected.Words[1] &&
-                    B0 == DecodedExpected.Words[2] &&
-                    B1 == DecodedExpected.Words[3];
-            }
-
-            if (ZFS_CHECKSUM_FLETCHER_4 == ChecksumType)
-            {
-                if (0 != (Size % 4U))
-                {
-                    return false;
-                }
-                std::uint64_t A = 0;
-                std::uint64_t B = 0;
-                std::uint64_t C = 0;
-                std::uint64_t D = 0;
-                for (std::size_t Pos = 0; Pos < Size; Pos += 4U)
-                {
-                    A += Zfs::ReadUInt32(Data + Pos, DataIsBigEndian);
-                    B += A;
-                    C += B;
-                    D += C;
-                }
-                return A == DecodedExpected.Words[0] &&
-                    B == DecodedExpected.Words[1] &&
-                    C == DecodedExpected.Words[2] &&
-                    D == DecodedExpected.Words[3];
-            }
-
-            if (ZFS_CHECKSUM_LABEL == ChecksumType ||
-                ZFS_CHECKSUM_GANG_HEADER == ChecksumType ||
-                ZFS_CHECKSUM_SHA256 == ChecksumType)
-            {
-                MO_UINT64 Words[4] = {};
-                ComputeSha256Words(Data, Size, Words);
-                if (Words[0] == DecodedExpected.Words[0] &&
-                    Words[1] == DecodedExpected.Words[1] &&
-                    Words[2] == DecodedExpected.Words[2] &&
-                    Words[3] == DecodedExpected.Words[3])
-                {
-                    return true;
-                }
-
-                for (std::size_t i = 0; i < 4; ++i)
-                {
-                    if (Words[i] != ::MoMileFixedIntegerReadBigEndian64(
-                        &RawExpected.Words[i]))
-                    {
-                        return false;
-                    }
-                }
-                return true;
-            }
-
-            return false;
-        }
-
-        static bool VerifySelfChecksummingSha256Block(
-            const std::uint8_t* Block,
-            std::size_t BlockSize,
-            std::uint64_t SeedOffsetPrimary,
-            std::uint64_t SeedOffsetAlternate,
-            PMO_BOOL OutIsBigEndian)
-        {
-            if (BlockSize < sizeof(ZFS_ZIO_BLOCK_TAIL))
-            {
-                return false;
-            }
-
-            const std::size_t TailOffset =
-                BlockSize - sizeof(ZFS_ZIO_BLOCK_TAIL);
-            ZFS_ZIO_BLOCK_TAIL RawTail = {};
-            std::memcpy(&RawTail, Block + TailOffset, sizeof(RawTail));
-
-            bool TailIsBigEndian = false;
-            if (ZFS_ZIO_BLOCK_TAIL_MAGIC ==
-                ::MoMileFixedIntegerReadLittleEndian64(&RawTail.Magic))
-            {
-                TailIsBigEndian = false;
-            }
-            else if (ZFS_ZIO_BLOCK_TAIL_MAGIC ==
-                ::MoMileFixedIntegerReadBigEndian64(&RawTail.Magic))
-            {
-                TailIsBigEndian = true;
-            }
-            else
-            {
-                return false;
-            }
-
-            ZFS_ZIO_CHECKSUM DecodedExpected = {};
-            for (std::size_t i = 0; i < 4; ++i)
-            {
-                DecodedExpected.Words[i] = Zfs::ReadUInt64(
-                    &RawTail.Checksum.Words[i],
-                    TailIsBigEndian);
-            }
-
-            std::vector<std::uint8_t> Scratch(Block, Block + BlockSize);
-            const std::uint64_t Seeds[2] =
-            {
-                SeedOffsetPrimary,
-                SeedOffsetAlternate,
-            };
-
-            for (std::size_t s = 0; s < 2; ++s)
-            {
-                if (1 == s && SeedOffsetAlternate == SeedOffsetPrimary)
-                {
-                    break;
-                }
-
-                std::memset(
-                    Scratch.data() + TailOffset + sizeof(MO_UINT64),
-                    0,
-                    sizeof(ZFS_ZIO_CHECKSUM));
-                WriteHostEndian64(
-                    Scratch.data() + TailOffset + sizeof(MO_UINT64),
-                    Seeds[s],
-                    TailIsBigEndian);
-
-                if (Zfs::VerifyBlockChecksum(
-                    Scratch.data(),
-                    Scratch.size(),
-                    ZFS_CHECKSUM_SHA256,
-                    TailIsBigEndian,
-                    DecodedExpected,
-                    RawTail.Checksum))
-                {
-                    if (OutIsBigEndian)
-                    {
-                        *OutIsBigEndian = TailIsBigEndian ? MO_TRUE : MO_FALSE;
-                    }
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        static bool ReadXdrString(
-            const std::uint8_t* Data,
-            std::size_t Size,
-            std::size_t& InOutOffset,
-            std::string& OutString)
-        {
-            if (InOutOffset + sizeof(MO_UINT32) > Size)
-            {
-                return false;
-            }
-
-            std::uint32_t Length = Zfs::ReadXdrUInt32(Data + InOutOffset);
-            InOutOffset += sizeof(MO_UINT32);
-
-            std::size_t PaddedLength =
-                (static_cast<std::size_t>(Length) + 3U) &
-                ~static_cast<std::size_t>(3U);
-            if (Length > Size || PaddedLength > Size - InOutOffset)
-            {
-                return false;
-            }
-
-            OutString.assign(
-                reinterpret_cast<const char*>(Data + InOutOffset),
-                Length);
-            InOutOffset += PaddedLength;
-            return true;
-        }
-
-        static bool ParseXdrNvlist(
-            const std::uint8_t* Data,
-            std::size_t Size,
-            std::size_t& InOutOffset,
-            bool IsVdevTreeNode,
-            std::uint32_t Depth,
-            LabelConfigInfo& InOutInfo)
-        {
-            if (Depth > 16U || InOutOffset + 8U > Size)
-            {
-                return false;
-            }
-
-            std::uint32_t NvlVersion = Zfs::ReadXdrUInt32(Data + InOutOffset);
-            InOutOffset += 8U;
-            if (0 != NvlVersion)
-            {
-                return false;
-            }
-
-            for (;;)
-            {
-                if (InOutOffset + 8U > Size)
-                {
-                    return false;
-                }
-
-                std::uint32_t EncodedSize =
-                    Zfs::ReadXdrUInt32(Data + InOutOffset);
-                std::uint32_t DecodedSize =
-                    Zfs::ReadXdrUInt32(Data + InOutOffset + 4U);
-                if (0 == EncodedSize && 0 == DecodedSize)
-                {
-                    InOutOffset += 8U;
-                    return true;
-                }
-
-                if (EncodedSize < 16U ||
-                    0 != (EncodedSize & 3U) ||
-                    EncodedSize > Size - InOutOffset)
-                {
-                    return false;
-                }
-
-                const std::size_t PairEnd = InOutOffset + EncodedSize;
-                std::size_t Cursor = InOutOffset + 8U;
-
-                std::string Key;
-                if (!Zfs::ReadXdrString(Data, PairEnd, Cursor, Key) ||
-                    Cursor + 8U > PairEnd)
-                {
-                    return false;
-                }
-
-                std::uint32_t DataType = Zfs::ReadXdrUInt32(Data + Cursor);
-                std::uint32_t ElementCount =
-                    Zfs::ReadXdrUInt32(Data + Cursor + 4U);
-                Cursor += 8U;
-
-                if (ZFS_NVPAIR_DATA_TYPE_UINT64 == DataType &&
-                    1U == ElementCount &&
-                    Cursor + 8U <= PairEnd)
-                {
-                    std::uint64_t Value = Zfs::ReadXdrUInt64(Data + Cursor);
-                    if (!IsVdevTreeNode)
-                    {
-                        if ("version" == Key)
-                        {
-                            InOutInfo.Version = Value;
-                        }
-                        else if ("state" == Key)
-                        {
-                            InOutInfo.PoolState = Value;
-                        }
-                        else if ("txg" == Key)
-                        {
-                            InOutInfo.LabelTransactionGroup = Value;
-                        }
-                        else if ("pool_guid" == Key)
-                        {
-                            InOutInfo.PoolGuid = Value;
-                        }
-                        else if ("top_guid" == Key)
-                        {
-                            InOutInfo.TopGuid = Value;
-                        }
-                        else if ("guid" == Key)
-                        {
-                            InOutInfo.LeafGuid = Value;
-                        }
-                    }
-                    else if (1U == Depth)
-                    {
-                        if ("id" == Key)
-                        {
-                            InOutInfo.TopVdevId = Value;
-                        }
-                        else if ("ashift" == Key)
-                        {
-                            InOutInfo.Ashift = Value;
-                        }
-                        else if ("asize" == Key)
-                        {
-                            InOutInfo.AllocatableSize = Value;
-                        }
-                    }
-                }
-                else if (ZFS_NVPAIR_DATA_TYPE_STRING == DataType &&
-                    1U == ElementCount)
-                {
-                    std::string Value;
-                    if (!Zfs::ReadXdrString(Data, PairEnd, Cursor, Value))
-                    {
-                        return false;
-                    }
-                    if (!IsVdevTreeNode && "name" == Key)
-                    {
-                        InOutInfo.PoolName = Value;
-                    }
-                    else if (IsVdevTreeNode && 1U == Depth && "type" == Key)
-                    {
-                        InOutInfo.TopVdevType = Value;
-                    }
-                }
-                else if (ZFS_NVPAIR_DATA_TYPE_NVLIST == DataType &&
-                    1U == ElementCount)
-                {
-                    bool NextIsVdevTree =
-                        IsVdevTreeNode || ("vdev_tree" == Key);
-                    std::uint32_t NextDepth =
-                        NextIsVdevTree ? (Depth + 1U) : Depth;
-                    if (!Zfs::ParseXdrNvlist(
-                        Data,
-                        PairEnd,
-                        Cursor,
-                        NextIsVdevTree,
-                        NextDepth,
-                        InOutInfo))
-                    {
-                        return false;
-                    }
-                }
-
-                InOutOffset = PairEnd;
-            }
-        }
-
-        static bool ParsePackedNvlistBuffer(
-            const std::uint8_t* Buffer,
-            std::size_t BufferSize,
-            LabelConfigInfo& OutInfo)
-        {
-            OutInfo = LabelConfigInfo();
-            if (BufferSize < sizeof(ZFS_NVLIST_HEADER) + 16U)
-            {
-                return false;
-            }
-
-            ZFS_NVLIST_HEADER Header = {};
-            std::memcpy(&Header, Buffer, sizeof(Header));
-            if (ZFS_NVLIST_ENCODE_XDR != Header.Encoding)
-            {
-                return false;
-            }
-
-            std::size_t Offset = sizeof(ZFS_NVLIST_HEADER);
-            if (!Zfs::ParseXdrNvlist(
-                Buffer,
-                BufferSize,
-                Offset,
-                false,
-                0,
-                OutInfo))
-            {
-                return false;
-            }
-
-            OutInfo.Valid = (0 != OutInfo.Version);
-            return OutInfo.Valid;
-        }
-
         bool ReadRawDataFromDva(
             ZFS_DVA const& Dva,
-            std::size_t ExpectedPhysicalBytes,
-            std::uint32_t GangDepth,
+            _In_ std::size_t ExpectedPhysicalBytes,
+            _In_ std::uint32_t GangDepth,
             std::vector<std::uint8_t>& OutRawBytes)
         {
             if (GangDepth > g_MaximumGangDepth)
@@ -1149,38 +1177,36 @@ namespace NanaZip::Codecs::Archive
                     ExpectedPhysicalBytes);
             }
 
-            std::uint8_t GangBuffer[ZFS_GANG_BLOCK_SIZE] = {};
+            ZFS_GANG_BLOCK_HEADER GangHeader = {};
             if (S_OK != this->ReadFileStream(
                 PhysicalOffset,
-                GangBuffer,
-                sizeof(GangBuffer)))
+                &GangHeader,
+                sizeof(GangHeader)))
             {
                 return false;
             }
 
-            MO_BOOL GangIsBigEndian = MO_FALSE;
-            if (!Zfs::VerifySelfChecksummingSha256Block(
-                GangBuffer,
-                sizeof(GangBuffer),
+            const bool GangIsBigEndian = ZFS_ZIO_BLOCK_TAIL_MAGIC ==
+                ::MoMileFixedIntegerReadBigEndian64(&GangHeader.Tail.Magic);
+            this->m_IsCurrentBlockBigEndian = GangIsBigEndian;
+            if (!this->VerifySelfChecksummingSha256Block(
+                &GangHeader,
+                sizeof(GangHeader),
                 SpaOffset,
-                PhysicalOffset,
-                &GangIsBigEndian))
+                PhysicalOffset))
             {
                 return false;
             }
-
-            ZFS_GANG_BLOCK_HEADER GangHeader = {};
-            std::memcpy(&GangHeader, GangBuffer, sizeof(GangHeader));
 
             OutRawBytes.clear();
             OutRawBytes.reserve(ExpectedPhysicalBytes);
 
-            for (std::size_t i = 0; i < ZFS_GANG_BLOCK_POINTER_COUNT; ++i)
+            for (auto const& RawPointer : GangHeader.BlockPointers)
             {
-                ParsedBlockPointer ChildBp = Zfs::DecodeBlockPointer(
-                    GangHeader.BlockPointers[i],
-                    MO_FALSE != GangIsBigEndian);
-                if (Zfs::IsHoleBlockPointer(ChildBp))
+                this->m_IsCurrentBlockBigEndian = GangIsBigEndian;
+                ParsedBlockPointer ChildBp = this->DecodeBlockPointer(
+                    RawPointer);
+                if (::IsHoleBlockPointer(ChildBp))
                 {
                     continue;
                 }
@@ -1196,13 +1222,10 @@ namespace NanaZip::Codecs::Archive
 
                 bool ChildOk = false;
                 std::vector<std::uint8_t> ChildBytes;
-                bool ChildIsBigEndian = (ZFS_BLOCK_ENDIAN_BIG ==
-                    ChildBp.Properties.Information.Endian);
-
-                for (std::size_t d = 0; d < ZFS_BLOCK_POINTER_MAX_DVAS; ++d)
+                for (auto const& ChildDva : ChildBp.Dva)
                 {
                     if (!this->ReadRawDataFromDva(
-                        ChildBp.Dva[d],
+                        ChildDva,
                         ChildPhysicalBytes,
                         GangDepth + 1U,
                         ChildBytes))
@@ -1210,12 +1233,13 @@ namespace NanaZip::Codecs::Archive
                         continue;
                     }
 
-                    if (!Zfs::VerifyBlockChecksum(
+                    this->m_IsCurrentBlockBigEndian = ZFS_BLOCK_ENDIAN_BIG ==
+                        ChildBp.Properties.Information.Endian;
+                    if (!this->VerifyBlockChecksum(
                         ChildBytes.data(),
                         ChildBytes.size(),
-                         static_cast<std::uint8_t>(
+                        static_cast<std::uint8_t>(
                             ChildBp.Properties.Information.Checksum),
-                        ChildIsBigEndian,
                         ChildBp.DecodedChecksum,
                         ChildBp.RawChecksum))
                     {
@@ -1242,9 +1266,8 @@ namespace NanaZip::Codecs::Archive
 
         bool ReadBlockFromPointer(
             ParsedBlockPointer const& Pointer,
-            bool CacheableMetadata,
-            std::vector<std::uint8_t>& OutLogicalBytes,
-            PMO_BOOL OutBlockIsBigEndian)
+            _In_ bool CacheableMetadata,
+            std::vector<std::uint8_t>& OutLogicalBytes)
         {
             std::size_t LogicalBytes =
                 (static_cast<std::size_t>(
@@ -1261,15 +1284,11 @@ namespace NanaZip::Codecs::Archive
                 return false;
             }
 
-            bool TargetIsBigEndian = (ZFS_BLOCK_ENDIAN_BIG ==
-                Pointer.Properties.Information.Endian);
-            if (OutBlockIsBigEndian)
+            const bool BlockIsBigEndian = ZFS_BLOCK_ENDIAN_BIG ==
+                Pointer.Properties.Information.Endian;
+            if (::IsHoleBlockPointer(Pointer))
             {
-                *OutBlockIsBigEndian = TargetIsBigEndian ? MO_TRUE : MO_FALSE;
-            }
-
-            if (Zfs::IsHoleBlockPointer(Pointer))
-            {
+                this->m_IsCurrentBlockBigEndian = BlockIsBigEndian;
                 OutLogicalBytes.assign(LogicalBytes, 0);
                 return true;
             }
@@ -1289,6 +1308,7 @@ namespace NanaZip::Codecs::Archive
                 auto Found = this->m_BlockCache.find(CacheKey);
                 if (Found != this->m_BlockCache.end())
                 {
+                    this->m_IsCurrentBlockBigEndian = BlockIsBigEndian;
                     OutLogicalBytes = Found->second;
                     return true;
                 }
@@ -1301,22 +1321,18 @@ namespace NanaZip::Codecs::Archive
 
             std::vector<std::uint8_t> RawBytes;
             bool ReadSuccess = false;
-            for (std::size_t d = 0; d < ZFS_BLOCK_POINTER_MAX_DVAS; ++d)
+            for (auto const& Dva : Pointer.Dva)
             {
-                if (!this->ReadRawDataFromDva(
-                    Pointer.Dva[d],
-                    PhysicalBytes,
-                    0,
-                    RawBytes))
+                if (!this->ReadRawDataFromDva(Dva, PhysicalBytes, 0, RawBytes))
                 {
                     continue;
                 }
 
-                if (!Zfs::VerifyBlockChecksum(
+                this->m_IsCurrentBlockBigEndian = BlockIsBigEndian;
+                if (!this->VerifyBlockChecksum(
                     RawBytes.data(),
                     PhysicalBytes,
                     Checksum,
-                    TargetIsBigEndian,
                     Pointer.DecodedChecksum,
                     Pointer.RawChecksum))
                 {
@@ -1345,7 +1361,7 @@ namespace NanaZip::Codecs::Archive
                 ZFS_COMPRESSION_LZJB == Compression)
             {
                 OutLogicalBytes.assign(LogicalBytes, 0);
-                if (!DecompressLzjb(
+                if (!::DecompressLzjb(
                     RawBytes.data(),
                     PhysicalBytes,
                     OutLogicalBytes.data(),
@@ -1371,61 +1387,20 @@ namespace NanaZip::Codecs::Archive
             return true;
         }
 
-        static std::uint32_t GetDnodeDataBlockSize(
-            ParsedDnode const& Dnode)
-        {
-            std::uint16_t Sectors = Zfs::ReadUInt16(
-                &Dnode.Raw.DataBlockSizeSectors,
-                Dnode.IsBigEndian);
-            return static_cast<std::uint32_t>(Sectors) * ZFS_SECTOR_SIZE;
-        }
-
-        static std::uint16_t GetDnodeBonusLength(
-            ParsedDnode const& Dnode)
-        {
-            return Zfs::ReadUInt16(&Dnode.Raw.BonusLength, Dnode.IsBigEndian);
-        }
-
-        static const std::uint8_t* GetDnodeBonusPointer(
-            ParsedDnode const& Dnode)
-        {
-            if (Dnode.Raw.BlockPointerCount < ZFS_DNODE_MIN_BLKPTR ||
-                Dnode.Raw.BlockPointerCount > ZFS_DNODE_MAX_BLKPTR)
-            {
-                return nullptr;
-            }
-            std::size_t Offset =
-                static_cast<std::size_t>(Dnode.Raw.BlockPointerCount) *
-                sizeof(ZFS_BLOCK_POINTER);
-            std::uint16_t BonusLen = Zfs::GetDnodeBonusLength(Dnode);
-            if (Offset + BonusLen > sizeof(Dnode.Raw.Payload))
-            {
-                return nullptr;
-            }
-            return Dnode.Raw.Payload + Offset;
-        }
-
         bool ReadDnodeDataBlock(
             ParsedDnode const& Dnode,
-            std::uint64_t BlockId,
-            bool CacheableMetadata,
-            std::vector<std::uint8_t>& OutDataBlock,
-            PMO_BOOL OutDataIsBigEndian)
+            _In_ std::uint64_t BlockId,
+            _In_ bool CacheableMetadata,
+            std::vector<std::uint8_t>& OutDataBlock)
         {
-            std::uint32_t DataBlockSize = Zfs::GetDnodeDataBlockSize(Dnode);
+            std::uint32_t DataBlockSize = Dnode.DataBlockSize;
             if (0 == DataBlockSize || DataBlockSize > ZFS_MAXIMUM_BLOCK_SIZE)
             {
                 return false;
             }
 
-            if (OutDataIsBigEndian)
-            {
-                *OutDataIsBigEndian = Dnode.IsBigEndian ? MO_TRUE : MO_FALSE;
-            }
-
-            std::uint64_t MaxBlockId = Zfs::ReadUInt64(
-                &Dnode.Raw.MaxBlockId,
-                Dnode.IsBigEndian);
+            this->m_IsCurrentBlockBigEndian = Dnode.IsBigEndian;
+            std::uint64_t MaxBlockId = this->ReadUInt64(&Dnode.Raw.MaxBlockId);
             if (0 == Dnode.Raw.Levels ||
                 0 == Dnode.Raw.BlockPointerCount ||
                 Dnode.Raw.BlockPointerCount > ZFS_DNODE_MAX_BLKPTR ||
@@ -1473,23 +1448,14 @@ namespace NanaZip::Codecs::Archive
                 Dnode.Raw.Payload + (TopIndex * sizeof(ZFS_BLOCK_POINTER)),
                 sizeof(CurrentRawBp));
             ParsedBlockPointer CurrentBp =
-                Zfs::DecodeBlockPointer(CurrentRawBp, Dnode.IsBigEndian);
+                this->DecodeBlockPointer(CurrentRawBp);
 
-            for (std::uint8_t Level = Dnode.Raw.Levels; Level > 1U; --Level)
+            for (std::uint8_t Level = Dnode.Raw.Levels;
+                Level > 1U && !::IsHoleBlockPointer(CurrentBp);
+                --Level)
             {
-                if (Zfs::IsHoleBlockPointer(CurrentBp))
-                {
-                    OutDataBlock.assign(DataBlockSize, 0);
-                    return true;
-                }
-
                 std::vector<std::uint8_t> IndirectBytes;
-                MO_BOOL IndirectIsBigEndian = MO_FALSE;
-                if (!this->ReadBlockFromPointer(
-                    CurrentBp,
-                    true,
-                    IndirectBytes,
-                    &IndirectIsBigEndian))
+                if (!this->ReadBlockFromPointer(CurrentBp, true, IndirectBytes))
                 {
                     return false;
                 }
@@ -1511,41 +1477,26 @@ namespace NanaZip::Codecs::Archive
                     &CurrentRawBp,
                     IndirectBytes.data() + ChildByteOffset,
                     sizeof(CurrentRawBp));
-                CurrentBp = Zfs::DecodeBlockPointer(
-                    CurrentRawBp,
-                    MO_FALSE != IndirectIsBigEndian);
+                CurrentBp = this->DecodeBlockPointer(CurrentRawBp);
             }
 
-            if (Zfs::IsHoleBlockPointer(CurrentBp))
+            if (::IsHoleBlockPointer(CurrentBp))
             {
+                this->m_IsCurrentBlockBigEndian = Dnode.IsBigEndian;
                 OutDataBlock.assign(DataBlockSize, 0);
                 return true;
             }
 
             std::vector<std::uint8_t> LeafBytes;
-            MO_BOOL LeafIsBigEndian = MO_FALSE;
             if (!this->ReadBlockFromPointer(
                 CurrentBp,
                 CacheableMetadata,
-                LeafBytes,
-                &LeafIsBigEndian))
+                LeafBytes))
             {
                 return false;
             }
 
-            if (OutDataIsBigEndian)
-            {
-                *OutDataIsBigEndian = LeafIsBigEndian;
-            }
-
-            if (LeafBytes.size() < DataBlockSize)
-            {
-                LeafBytes.resize(DataBlockSize, 0);
-            }
-            else if (LeafBytes.size() > DataBlockSize)
-            {
-                LeafBytes.resize(DataBlockSize);
-            }
+            LeafBytes.resize(DataBlockSize, 0);
             OutDataBlock = std::move(LeafBytes);
             return true;
         }
@@ -1560,7 +1511,7 @@ namespace NanaZip::Codecs::Archive
                 return false;
             }
 
-            std::uint32_t MetaBlockSize = Zfs::GetDnodeDataBlockSize(MetaDnode);
+            std::uint32_t MetaBlockSize = MetaDnode.DataBlockSize;
             if (0 == MetaBlockSize || 0 != (MetaBlockSize % ZFS_DNODE_SIZE))
             {
                 return false;
@@ -1572,13 +1523,11 @@ namespace NanaZip::Codecs::Archive
                 (ObjectId % DnodesPerBlock) * ZFS_DNODE_SIZE);
 
             std::vector<std::uint8_t> DnodeArrayBlock;
-            MO_BOOL BlockIsBigEndian = MO_FALSE;
             if (!this->ReadDnodeDataBlock(
                 MetaDnode,
                 BlockId,
                 true,
-                DnodeArrayBlock,
-                &BlockIsBigEndian))
+                DnodeArrayBlock))
             {
                 return false;
             }
@@ -1588,11 +1537,9 @@ namespace NanaZip::Codecs::Archive
                 return false;
             }
 
-            OutObjectDnode.IsBigEndian = (MO_FALSE != BlockIsBigEndian);
-            std::memcpy(
-                &OutObjectDnode.Raw,
+            this->DecodeDnode(
                 DnodeArrayBlock.data() + OffsetInBlock,
-                sizeof(ZFS_DNODE_PHYS));
+                OutObjectDnode);
             return ZFS_DMU_OT_NONE != OutObjectDnode.Raw.Type;
         }
 
@@ -1613,8 +1560,7 @@ namespace NanaZip::Codecs::Archive
                 return true;
             }
 
-            std::uint32_t DataBlockSize = Zfs::GetDnodeDataBlockSize(Dnode);
-            if (0 == DataBlockSize)
+            if (0 == Dnode.DataBlockSize)
             {
                 return false;
             }
@@ -1628,8 +1574,7 @@ namespace NanaZip::Codecs::Archive
                     Dnode,
                     BlockId,
                     CacheableMetadata,
-                    Block,
-                    nullptr))
+                    Block))
                 {
                     return false;
                 }
@@ -1647,61 +1592,12 @@ namespace NanaZip::Codecs::Archive
             return true;
         }
 
-        static bool ReadFatZapArrayChain(
-            const std::uint8_t* ChunksBase,
-            std::size_t NumChunks,
-            std::uint16_t StartChunk,
-            std::size_t ByteLength,
-            bool LeafIsBigEndian,
-            std::vector<std::uint8_t>& OutBytes)
-        {
-            OutBytes.clear();
-            OutBytes.reserve(ByteLength);
-
-            std::uint16_t CurrentChunk = StartChunk;
-            std::uint32_t Steps = 0;
-            while (OutBytes.size() < ByteLength)
-            {
-                if (ZFS_ZAP_LEAF_CHAIN_END == CurrentChunk ||
-                    CurrentChunk >= NumChunks ||
-                    ++Steps > g_MaximumZapChunksPerEntry)
-                {
-                    return false;
-                }
-
-                ZFS_ZAP_LEAF_ARRAY ArrayChunk = {};
-                std::memcpy(
-                    &ArrayChunk,
-                    ChunksBase + (CurrentChunk * ZFS_ZAP_LEAF_CHUNK_SIZE),
-                    sizeof(ArrayChunk));
-                if (ZFS_ZAP_LEAF_CHUNK_ARRAY != ArrayChunk.Type)
-                {
-                    return false;
-                }
-
-                std::size_t Remaining = ByteLength - OutBytes.size();
-                std::size_t CopyCount = (std::min)(
-                    Remaining,
-                    static_cast<std::size_t>(ZFS_ZAP_LEAF_ARRAY_BYTES));
-                OutBytes.insert(
-                    OutBytes.end(),
-                    ArrayChunk.Array,
-                    ArrayChunk.Array + CopyCount);
-
-                CurrentChunk = Zfs::ReadUInt16(
-                    &ArrayChunk.NextChunk,
-                    LeafIsBigEndian);
-            }
-
-            return true;
-        }
-
         bool EnumerateZapObject(
             ParsedDnode const& ZapDnode,
             std::vector<ZapAttribute>& OutAttributes)
         {
             OutAttributes.clear();
-            std::uint32_t BlockSize = Zfs::GetDnodeDataBlockSize(ZapDnode);
+            std::uint32_t BlockSize = ZapDnode.DataBlockSize;
             if (BlockSize < ZFS_SECTOR_SIZE ||
                 BlockSize > ZFS_MAXIMUM_BLOCK_SIZE)
             {
@@ -1709,20 +1605,12 @@ namespace NanaZip::Codecs::Archive
             }
 
             std::vector<std::uint8_t> Block0;
-            MO_BOOL Block0IsBigEndian = MO_FALSE;
-            if (!this->ReadDnodeDataBlock(
-                ZapDnode,
-                0,
-                true,
-                Block0,
-                &Block0IsBigEndian))
+            if (!this->ReadDnodeDataBlock(ZapDnode, 0, true, Block0))
             {
                 return false;
             }
 
-            bool IsBigEndian0 = (MO_FALSE != Block0IsBigEndian);
-            std::uint64_t ZapBlockType =
-                Zfs::ReadUInt64(Block0.data(), IsBigEndian0);
+            std::uint64_t ZapBlockType = this->ReadUInt64(Block0.data());
 
             if (ZFS_ZAP_BLOCK_TYPE_MICRO == ZapBlockType)
             {
@@ -1755,8 +1643,7 @@ namespace NanaZip::Codecs::Archive
                         static_cast<std::size_t>(
                             static_cast<const char*>(NullPos) - RawEntry.Name));
                     Attr.IntegerSize = 8;
-                    Attr.Integers.push_back(
-                        Zfs::ReadUInt64(&RawEntry.Value, IsBigEndian0));
+                    Attr.Integers.push_back(this->ReadUInt64(&RawEntry.Value));
                     OutAttributes.push_back(std::move(Attr));
                 }
                 return true;
@@ -1770,18 +1657,15 @@ namespace NanaZip::Codecs::Archive
 
             ZFS_FAT_ZAP_HEADER FatHeader = {};
             std::memcpy(&FatHeader, Block0.data(), sizeof(FatHeader));
-            if (ZFS_FAT_ZAP_MAGIC !=
-                Zfs::ReadUInt64(&FatHeader.Magic, IsBigEndian0))
+            if (ZFS_FAT_ZAP_MAGIC != this->ReadUInt64(&FatHeader.Magic))
             {
                 return false;
             }
 
-            std::uint64_t PtrTableBlock = Zfs::ReadUInt64(
-                &FatHeader.PointerTable.Block,
-                IsBigEndian0);
-            std::uint64_t PtrTableNumBlocks = Zfs::ReadUInt64(
-                &FatHeader.PointerTable.NumBlocks,
-                IsBigEndian0);
+            std::uint64_t PtrTableBlock = this->ReadUInt64(
+                &FatHeader.PointerTable.Block);
+            std::uint64_t PtrTableNumBlocks = this->ReadUInt64(
+                &FatHeader.PointerTable.NumBlocks);
 
             std::vector<std::uint64_t> CandidateLeafBlocks;
             if (0 == PtrTableBlock)
@@ -1792,7 +1676,7 @@ namespace NanaZip::Codecs::Archive
                     Pos += sizeof(MO_UINT64))
                 {
                     std::uint64_t LeafBlk =
-                        Zfs::ReadUInt64(Block0.data() + Pos, IsBigEndian0);
+                        this->ReadUInt64(Block0.data() + Pos);
                     if (0 != LeafBlk)
                     {
                         CandidateLeafBlocks.push_back(LeafBlk);
@@ -1808,13 +1692,11 @@ namespace NanaZip::Codecs::Archive
                 for (std::uint64_t b = 0; b < PtrTableNumBlocks; ++b)
                 {
                     std::vector<std::uint8_t> TableBlock;
-                    MO_BOOL TableBigEndian = MO_FALSE;
                     if (!this->ReadDnodeDataBlock(
                         ZapDnode,
                         PtrTableBlock + b,
                         true,
-                        TableBlock,
-                        &TableBigEndian))
+                        TableBlock))
                     {
                         return false;
                     }
@@ -1822,9 +1704,8 @@ namespace NanaZip::Codecs::Archive
                         Pos + sizeof(MO_UINT64) <= TableBlock.size();
                         Pos += sizeof(MO_UINT64))
                     {
-                        std::uint64_t LeafBlk = Zfs::ReadUInt64(
-                            TableBlock.data() + Pos,
-                            MO_FALSE != TableBigEndian);
+                        std::uint64_t LeafBlk = this->ReadUInt64(
+                            TableBlock.data() + Pos);
                         if (0 != LeafBlk)
                         {
                             CandidateLeafBlocks.push_back(LeafBlk);
@@ -1846,18 +1727,15 @@ namespace NanaZip::Codecs::Archive
                     }
 
                     std::vector<std::uint8_t> LeafBytes;
-                    MO_BOOL RawLeafBe = MO_FALSE;
                     if (!this->ReadDnodeDataBlock(
                         ZapDnode,
                         CurrentLeaf,
                         true,
-                        LeafBytes,
-                        &RawLeafBe))
+                        LeafBytes))
                     {
                         return false;
                     }
 
-                    bool LeafBe = (MO_FALSE != RawLeafBe);
                     std::size_t HashTableBytes = LeafBytes.size() / 16U;
                     if (LeafBytes.size() <
                         sizeof(ZFS_ZAP_LEAF_HEADER) + HashTableBytes)
@@ -1870,12 +1748,10 @@ namespace NanaZip::Codecs::Archive
                         &LeafHeader,
                         LeafBytes.data(),
                         sizeof(LeafHeader));
-                    if (ZFS_ZAP_BLOCK_TYPE_LEAF != Zfs::ReadUInt64(
-                            &LeafHeader.BlockType,
-                            LeafBe) ||
-                        ZFS_ZAP_LEAF_MAGIC != Zfs::ReadUInt32(
-                            &LeafHeader.Magic,
-                            LeafBe))
+                    if (ZFS_ZAP_BLOCK_TYPE_LEAF != this->ReadUInt64(
+                            &LeafHeader.BlockType) ||
+                        ZFS_ZAP_LEAF_MAGIC != this->ReadUInt32(
+                            &LeafHeader.Magic))
                     {
                         return false;
                     }
@@ -1893,10 +1769,9 @@ namespace NanaZip::Codecs::Archive
                     std::unordered_set<std::uint16_t> VisitedEntryChunks;
                     for (std::size_t h = 0; h < HashEntries; ++h)
                     {
-                        std::uint16_t EntryIdx = Zfs::ReadUInt16(
+                        std::uint16_t EntryIdx = this->ReadUInt16(
                             LeafBytes.data() + sizeof(ZFS_ZAP_LEAF_HEADER) +
-                                (h * sizeof(MO_UINT16)),
-                            LeafBe);
+                                (h * sizeof(MO_UINT16)));
                         while (ZFS_ZAP_LEAF_CHAIN_END != EntryIdx)
                         {
                             if (EntryIdx >= NumChunks ||
@@ -1917,13 +1792,13 @@ namespace NanaZip::Codecs::Archive
                             }
 
                             std::uint16_t NameChunk =
-                                Zfs::ReadUInt16(&Entry.NameChunk, LeafBe);
+                                this->ReadUInt16(&Entry.NameChunk);
                             std::uint16_t NameLen =
-                                Zfs::ReadUInt16(&Entry.NameLength, LeafBe);
+                                this->ReadUInt16(&Entry.NameLength);
                             std::uint16_t ValueChunk =
-                                Zfs::ReadUInt16(&Entry.ValueChunk, LeafBe);
+                                this->ReadUInt16(&Entry.ValueChunk);
                             std::uint16_t ValueCount =
-                                Zfs::ReadUInt16(&Entry.ValueLength, LeafBe);
+                                this->ReadUInt16(&Entry.ValueLength);
                             if (0 == NameLen ||
                                 NameLen > ZFS_ZAP_MAX_NAME_LENGTH ||
                                 (1 != Entry.IntegerSize &&
@@ -1939,19 +1814,17 @@ namespace NanaZip::Codecs::Archive
                                 static_cast<std::size_t>(ValueCount) *
                                 Entry.IntegerSize;
                             std::vector<std::uint8_t> ValueBytes;
-                            if (!Zfs::ReadFatZapArrayChain(
+                            if (!this->ReadFatZapArrayChain(
                                 ChunksBase,
                                 NumChunks,
                                 NameChunk,
                                 NameLen,
-                                LeafBe,
                                 NameBytes) ||
-                                !Zfs::ReadFatZapArrayChain(
+                                !this->ReadFatZapArrayChain(
                                     ChunksBase,
                                     NumChunks,
                                     ValueChunk,
                                     ValueByteLength,
-                                    LeafBe,
                                     ValueBytes))
                             {
                                 return false;
@@ -2013,35 +1886,16 @@ namespace NanaZip::Codecs::Archive
                             }
 
                             OutAttributes.push_back(std::move(Attr));
-                            EntryIdx = Zfs::ReadUInt16(
-                                &Entry.NextEntryChunk,
-                                LeafBe);
+                            EntryIdx = this->ReadUInt16(
+                                &Entry.NextEntryChunk);
                         }
                     }
 
-                    CurrentLeaf = Zfs::ReadUInt64(
-                        &LeafHeader.NextLeafBlock,
-                        LeafBe);
+                    CurrentLeaf = this->ReadUInt64(&LeafHeader.NextLeafBlock);
                 }
             }
 
             return true;
-        }
-
-        static bool FindZapUInt64(
-            std::vector<ZapAttribute> const& Attributes,
-            const char* Name,
-            PMO_UINT64 OutValue)
-        {
-            for (ZapAttribute const& Attr : Attributes)
-            {
-                if (Attr.Name == Name && !Attr.Integers.empty())
-                {
-                    *OutValue = Attr.Integers[0];
-                    return true;
-                }
-            }
-            return false;
         }
 
         bool ReadObjectSetFromBlockPointer(
@@ -2049,18 +1903,13 @@ namespace NanaZip::Codecs::Archive
             PMO_UINT64 OutObjectSetType,
             ParsedDnode& OutMetaDnode)
         {
-            if (Zfs::IsHoleBlockPointer(Bp))
+            if (::IsHoleBlockPointer(Bp))
             {
                 return false;
             }
 
             std::vector<std::uint8_t> ObjsetBytes;
-            MO_BOOL ObjsetBigEndian = MO_FALSE;
-            if (!this->ReadBlockFromPointer(
-                Bp,
-                true,
-                ObjsetBytes,
-                &ObjsetBigEndian) ||
+            if (!this->ReadBlockFromPointer(Bp, true, ObjsetBytes) ||
                 ObjsetBytes.size() < sizeof(ZFS_OBJSET_PHYS))
             {
                 return false;
@@ -2069,10 +1918,8 @@ namespace NanaZip::Codecs::Archive
             ZFS_OBJSET_PHYS RawObjset = {};
             std::memcpy(&RawObjset, ObjsetBytes.data(), sizeof(RawObjset));
 
-            bool IsBe = (MO_FALSE != ObjsetBigEndian);
-            *OutObjectSetType = Zfs::ReadUInt64(&RawObjset.ObjectSetType, IsBe);
-            OutMetaDnode.IsBigEndian = IsBe;
-            OutMetaDnode.Raw = RawObjset.MetaDnode;
+            *OutObjectSetType = this->ReadUInt64(&RawObjset.ObjectSetType);
+            this->DecodeDnode(&RawObjset.MetaDnode, OutMetaDnode);
             return ZFS_DMU_OT_DNODE == OutMetaDnode.Raw.Type;
         }
 
@@ -2126,8 +1973,8 @@ namespace NanaZip::Codecs::Archive
             MO_UINT64 Registry = 0;
             MO_UINT64 Layouts = 0;
             if (!ReadZap(SaObject) ||
-                !Zfs::FindZapUInt64(Entries, "REGISTRY", &Registry) ||
-                !Zfs::FindZapUInt64(Entries, "LAYOUTS", &Layouts) ||
+                !::FindZapUInt64(Entries, "REGISTRY", &Registry) ||
+                !::FindZapUInt64(Entries, "LAYOUTS", &Layouts) ||
                 !ReadZap(Registry))
             {
                 return false;
@@ -2169,113 +2016,6 @@ namespace NanaZip::Codecs::Archive
             return true;
         }
 
-        static bool ReadZnode(
-            ParsedDnode const& Dnode,
-            SaTables const& Tables,
-            ZFS_ZNODE_PHYS& Znode,
-            const std::uint8_t*& InlineData,
-            std::size_t& InlineSize)
-        {
-            const std::uint8_t* Bonus = Zfs::GetDnodeBonusPointer(Dnode);
-            std::size_t Size = Zfs::GetDnodeBonusLength(Dnode);
-            if (!Bonus)
-            {
-                return false;
-            }
-            if (g_SaBonusType != Dnode.Raw.BonusType)
-            {
-                if (Size < sizeof(Znode))
-                {
-                    return false;
-                }
-                std::memcpy(&Znode, Bonus, sizeof(Znode));
-                InlineData = Bonus + sizeof(Znode);
-                InlineSize = Size - sizeof(Znode);
-                return true;
-            }
-
-            // Inline SA: low 10 bits select the layout, high bits give the
-            // header length in 8-byte units. Variable lengths start at byte 6.
-            bool Be = Dnode.IsBigEndian;
-            if (Size < 8 || g_SaMagic != Zfs::ReadUInt32(Bonus, Be))
-            {
-                return false;
-            }
-            std::uint16_t Info = Zfs::ReadUInt16(Bonus + 4, Be);
-            auto Layout = Tables.Layouts.find(std::to_string(Info & 0x3FFU));
-            std::size_t HeaderSize = (Info >> 10) * 8U;
-            if (Layout == Tables.Layouts.end() ||
-                HeaderSize < 8 || HeaderSize > Size)
-            {
-                return false;
-            }
-
-            // Keep the original byte order for the existing znode reader.
-            const struct
-            {
-                const char* Name;
-                void* Data;
-                std::size_t Size;
-            } Fields[] =
-            {
-                { "ZPL_MODE", &Znode.Mode, sizeof(Znode.Mode) },
-                { "ZPL_SIZE", &Znode.Size, sizeof(Znode.Size) },
-                { "ZPL_LINKS", &Znode.Links, sizeof(Znode.Links) },
-                { "ZPL_UID", &Znode.UserId, sizeof(Znode.UserId) },
-                { "ZPL_GID", &Znode.GroupId, sizeof(Znode.GroupId) },
-                { "ZPL_ATIME", Znode.AccessTime, sizeof(Znode.AccessTime) },
-                { "ZPL_MTIME", Znode.ModifiedTime, sizeof(Znode.ModifiedTime) },
-                { "ZPL_CTIME", Znode.ChangeTime, sizeof(Znode.ChangeTime) },
-                { "ZPL_CRTIME", Znode.CreationTime, sizeof(Znode.CreationTime) },
-            };
-            bool HasSize = false;
-            std::size_t Offset = HeaderSize;
-            std::size_t LengthOffset = 6;
-            for (std::uint64_t Id : Layout->second)
-            {
-                auto It = Tables.Registry.find(Id);
-                if (It == Tables.Registry.end())
-                {
-                    return false;
-                }
-                SaTables::Attribute const& Attr = It->second;
-                std::size_t Length = Attr.Size;
-                if (0 == Length)
-                {
-                    if (LengthOffset + 2 > HeaderSize)
-                    {
-                        return false;
-                    }
-                    Length = Zfs::ReadUInt16(Bonus + LengthOffset, Be);
-                    LengthOffset += 2;
-                }
-                if (Offset + Length > Size)
-                {
-                    return false;
-                }
-                if ("ZPL_SYMLINK" == Attr.Name)
-                {
-                    InlineData = Bonus + Offset;
-                    InlineSize = Length;
-                }
-                for (auto const& Field : Fields)
-                {
-                    if (Attr.Name == Field.Name)
-                    {
-                        if (Length != Field.Size)
-                        {
-                            return false;
-                        }
-                        std::memcpy(Field.Data, Bonus + Offset, Length);
-                        HasSize = HasSize || Field.Data == &Znode.Size;
-                        break;
-                    }
-                }
-                Offset = (Offset + Length + 7U) & ~static_cast<std::size_t>(7U);
-            }
-            return HasSize && 0 != Znode.Mode;
-        }
-
         bool TraverseZplDirectory(
             ParsedDnode const& FsMetaDnode,
             SaTables const& Tables,
@@ -2314,7 +2054,8 @@ namespace NanaZip::Codecs::Archive
 
             for (ZapAttribute const& Entry : Entries)
             {
-                if (!IsValidUtf8Component(Entry.Name) || Entry.Integers.empty())
+                if (!::IsValidUtf8Component(Entry.Name) ||
+                    Entry.Integers.empty())
                 {
                     continue;
                 }
@@ -2335,18 +2076,20 @@ namespace NanaZip::Codecs::Archive
                 ZFS_ZNODE_PHYS RawZnode = {};
                 const std::uint8_t* InlineData = nullptr;
                 std::size_t InlineSize = 0;
-                if (!Zfs::ReadZnode(
-                    ChildDnode, Tables, RawZnode, InlineData, InlineSize))
+                if (!this->ReadZnode(
+                    ChildDnode,
+                    Tables,
+                    RawZnode,
+                    InlineData,
+                    InlineSize))
                 {
                     continue;
                 }
-                bool ZnodeBe = ChildDnode.IsBigEndian;
 
-                std::uint64_t Mode64 = Zfs::ReadUInt64(&RawZnode.Mode, ZnodeBe);
+                std::uint64_t Mode64 = this->ReadUInt64(&RawZnode.Mode);
                 std::uint32_t FileType =
                     static_cast<std::uint32_t>(Mode64) & ZFS_MODE_TYPE_MASK;
-                std::uint64_t FileSize =
-                    Zfs::ReadUInt64(&RawZnode.Size, ZnodeBe);
+                std::uint64_t FileSize = this->ReadUInt64(&RawZnode.Size);
 
                 std::string ChildPath = CurrentPrefix.empty()
                     ? Entry.Name
@@ -2355,28 +2098,28 @@ namespace NanaZip::Codecs::Archive
                 ZfsArchiveItem Item;
                 Item.Path = ChildPath;
                 Item.Inode = ChildObjId;
-                Item.Links = Zfs::ReadUInt64(&RawZnode.Links, ZnodeBe);
+                Item.Links = this->ReadUInt64(&RawZnode.Links);
                 Item.Mode = static_cast<std::uint32_t>(Mode64);
                 Item.UserId = static_cast<std::uint32_t>(
-                    Zfs::ReadUInt64(&RawZnode.UserId, ZnodeBe));
+                    this->ReadUInt64(&RawZnode.UserId));
                 Item.GroupId = static_cast<std::uint32_t>(
-                    Zfs::ReadUInt64(&RawZnode.GroupId, ZnodeBe));
+                    this->ReadUInt64(&RawZnode.GroupId));
 
-                Item.HasAccessTime = TryConvertUnixTimeToFileTime(
-                    Zfs::ReadUInt64(&RawZnode.AccessTime[0], ZnodeBe),
-                    Zfs::ReadUInt64(&RawZnode.AccessTime[1], ZnodeBe),
+                Item.HasAccessTime = ::TryConvertUnixTimeToFileTime(
+                    this->ReadUInt64(&RawZnode.AccessTime[0]),
+                    this->ReadUInt64(&RawZnode.AccessTime[1]),
                     &Item.AccessTime);
-                Item.HasModifiedTime = TryConvertUnixTimeToFileTime(
-                    Zfs::ReadUInt64(&RawZnode.ModifiedTime[0], ZnodeBe),
-                    Zfs::ReadUInt64(&RawZnode.ModifiedTime[1], ZnodeBe),
+                Item.HasModifiedTime = ::TryConvertUnixTimeToFileTime(
+                    this->ReadUInt64(&RawZnode.ModifiedTime[0]),
+                    this->ReadUInt64(&RawZnode.ModifiedTime[1]),
                     &Item.ModifiedTime);
-                Item.HasChangeTime = TryConvertUnixTimeToFileTime(
-                    Zfs::ReadUInt64(&RawZnode.ChangeTime[0], ZnodeBe),
-                    Zfs::ReadUInt64(&RawZnode.ChangeTime[1], ZnodeBe),
+                Item.HasChangeTime = ::TryConvertUnixTimeToFileTime(
+                    this->ReadUInt64(&RawZnode.ChangeTime[0]),
+                    this->ReadUInt64(&RawZnode.ChangeTime[1]),
                     &Item.ChangeTime);
-                Item.HasCreationTime = TryConvertUnixTimeToFileTime(
-                    Zfs::ReadUInt64(&RawZnode.CreationTime[0], ZnodeBe),
-                    Zfs::ReadUInt64(&RawZnode.CreationTime[1], ZnodeBe),
+                Item.HasCreationTime = ::TryConvertUnixTimeToFileTime(
+                    this->ReadUInt64(&RawZnode.CreationTime[0]),
+                    this->ReadUInt64(&RawZnode.CreationTime[1]),
                     &Item.CreationTime);
 
                 // With bit 0 set in the dnode flags byte, usage is already
@@ -2385,7 +2128,7 @@ namespace NanaZip::Codecs::Archive
                 if (::MoMileFixedIntegerCheckedMultiplication64(
                     &PackBytes,
                     MO_FALSE,
-                    Zfs::ReadUInt64(&ChildDnode.Raw.AllocatedSectors, ZnodeBe),
+                    this->ReadUInt64(&ChildDnode.Raw.AllocatedSectors),
                     (ChildDnode.Raw.Padding1[0] & 1U) ? 1U : ZFS_SECTOR_SIZE))
                 {
                     Item.PackSize = PackBytes;
@@ -2438,9 +2181,9 @@ namespace NanaZip::Codecs::Archive
                         ChildDnode.Raw.Payload,
                         sizeof(FirstRawBp));
                     ParsedBlockPointer FirstBp =
-                        Zfs::DecodeBlockPointer(FirstRawBp, ZnodeBe);
+                        this->DecodeBlockPointer(FirstRawBp);
 
-                    if (!Zfs::IsHoleBlockPointer(FirstBp))
+                    if (!::IsHoleBlockPointer(FirstBp))
                     {
                         std::vector<std::uint8_t> LinkBytes;
                         if (this->ReadObjectBytes(
@@ -2490,7 +2233,7 @@ namespace NanaZip::Codecs::Archive
             ParsedBlockPointer const& DatasetBp,
             std::string const& MountPrefix)
         {
-            if (Zfs::IsHoleBlockPointer(DatasetBp))
+            if (::IsHoleBlockPointer(DatasetBp))
             {
                 return true;
             }
@@ -2517,7 +2260,7 @@ namespace NanaZip::Codecs::Archive
                     ZFS_ZPL_MASTER_NODE_OBJECT_ID,
                     MasterNode) ||
                     !this->EnumerateZapObject(MasterNode, MasterAttrs) ||
-                    !Zfs::FindZapUInt64(
+                    !::FindZapUInt64(
                         MasterAttrs,
                         ZFS_ZPL_ROOT_KEY,
                         &RootDirObj) ||
@@ -2528,7 +2271,7 @@ namespace NanaZip::Codecs::Archive
 
                 SaTables Tables;
                 MO_UINT64 SaObject = 0;
-                if (Zfs::FindZapUInt64(
+                if (::FindZapUInt64(
                     MasterAttrs, ZFS_ZPL_SA_ATTRS_KEY, &SaObject) &&
                     0 != SaObject &&
                     !this->ReadSaTables(ObjsetMetaDnode, SaObject, Tables))
@@ -2569,7 +2312,7 @@ namespace NanaZip::Codecs::Archive
                         ZFS_ZVOL_PROPERTIES_OBJECT_ID,
                         VolPropsDnode) ||
                     !this->EnumerateZapObject(VolPropsDnode, VolProps) ||
-                    !Zfs::FindZapUInt64(VolProps, ZFS_ZVOL_SIZE_KEY, &VolSize))
+                    !::FindZapUInt64(VolProps, ZFS_ZVOL_SIZE_KEY, &VolSize))
                 {
                     return false;
                 }
@@ -2582,13 +2325,12 @@ namespace NanaZip::Codecs::Archive
                 VolItem.Size = VolSize;
                 VolItem.Inode = ZFS_ZVOL_DATA_OBJECT_ID;
                 VolItem.Mode = ZFS_MODE_REGULAR_FILE | 0644U;
+                this->m_IsCurrentBlockBigEndian = VolDataDnode.IsBigEndian;
                 MO_UINT64 PackBytes = 0;
                 if (::MoMileFixedIntegerCheckedMultiplication64(
                     &PackBytes,
                     MO_FALSE,
-                    Zfs::ReadUInt64(
-                        &VolDataDnode.Raw.AllocatedSectors,
-                        VolDataDnode.IsBigEndian),
+                    this->ReadUInt64(&VolDataDnode.Raw.AllocatedSectors),
                     ZFS_SECTOR_SIZE))
                 {
                     VolItem.PackSize = PackBytes;
@@ -2627,21 +2369,18 @@ namespace NanaZip::Codecs::Archive
             }
 
             const std::uint8_t* DirBonus =
-                Zfs::GetDnodeBonusPointer(DslDirDnode);
-            std::uint16_t DirBonusLen = Zfs::GetDnodeBonusLength(DslDirDnode);
-            if (!DirBonus || DirBonusLen < sizeof(ZFS_DSL_DIR_PHYS))
+                ::GetDnodeBonusPointer(DslDirDnode);
+            if (!DirBonus || DslDirDnode.BonusLength < sizeof(ZFS_DSL_DIR_PHYS))
             {
                 return false;
             }
 
             ZFS_DSL_DIR_PHYS RawDir = {};
             std::memcpy(&RawDir, DirBonus, sizeof(RawDir));
-            bool DirBe = DslDirDnode.IsBigEndian;
 
             if (0 == Depth)
             {
-                std::uint64_t UsedBytes =
-                    Zfs::ReadUInt64(&RawDir.UsedBytes, DirBe);
+                std::uint64_t UsedBytes = this->ReadUInt64(&RawDir.UsedBytes);
                 if (this->m_AllocatableSize >= UsedBytes)
                 {
                     this->m_FreeSpace = this->m_AllocatableSize - UsedBytes;
@@ -2650,7 +2389,9 @@ namespace NanaZip::Codecs::Archive
             }
 
             std::uint64_t HeadDatasetId =
-                Zfs::ReadUInt64(&RawDir.HeadDatasetObject, DirBe);
+                this->ReadUInt64(&RawDir.HeadDatasetObject);
+            std::uint64_t ChildMapId =
+                this->ReadUInt64(&RawDir.ChildDirectoryZapObject);
             if (0 != HeadDatasetId)
             {
                 ParsedDnode DatasetDnode;
@@ -2663,27 +2404,24 @@ namespace NanaZip::Codecs::Archive
                 }
 
                 const std::uint8_t* DsBonus =
-                    Zfs::GetDnodeBonusPointer(DatasetDnode);
-                std::uint16_t DsBonusLen =
-                    Zfs::GetDnodeBonusLength(DatasetDnode);
-                if (!DsBonus || DsBonusLen < sizeof(ZFS_DSL_DATASET_PHYS))
+                    ::GetDnodeBonusPointer(DatasetDnode);
+                if (!DsBonus ||
+                    DatasetDnode.BonusLength < sizeof(ZFS_DSL_DATASET_PHYS))
                 {
                     return false;
                 }
 
                 ZFS_DSL_DATASET_PHYS RawDs = {};
                 std::memcpy(&RawDs, DsBonus, sizeof(RawDs));
-                bool DsBe = DatasetDnode.IsBigEndian;
-
+                std::uint64_t SnapMapId =
+                    this->ReadUInt64(&RawDs.SnapshotNamesZapObject);
                 ParsedBlockPointer ActiveBp =
-                    Zfs::DecodeBlockPointer(RawDs.BlockPointer, DsBe);
+                    this->DecodeBlockPointer(RawDs.BlockPointer);
                 if (!this->TraverseZfsObjectSet(ActiveBp, DatasetPrefix))
                 {
                     return false;
                 }
 
-                std::uint64_t SnapMapId =
-                    Zfs::ReadUInt64(&RawDs.SnapshotNamesZapObject, DsBe);
                 if (0 != SnapMapId)
                 {
                     ParsedDnode SnapZapDnode;
@@ -2704,7 +2442,7 @@ namespace NanaZip::Codecs::Archive
 
                         for (ZapAttribute const& Snap : SnapEntries)
                         {
-                            if (!IsValidUtf8Component(Snap.Name) ||
+                            if (!::IsValidUtf8Component(Snap.Name) ||
                                 Snap.Integers.empty() ||
                                 0 == Snap.Integers[0])
                             {
@@ -2721,9 +2459,9 @@ namespace NanaZip::Codecs::Archive
                             }
 
                             const std::uint8_t* SnapBonus =
-                                Zfs::GetDnodeBonusPointer(SnapDsDnode);
+                                ::GetDnodeBonusPointer(SnapDsDnode);
                             if (!SnapBonus ||
-                                Zfs::GetDnodeBonusLength(SnapDsDnode) <
+                                SnapDsDnode.BonusLength <
                                     sizeof(ZFS_DSL_DATASET_PHYS))
                             {
                                 continue;
@@ -2734,9 +2472,8 @@ namespace NanaZip::Codecs::Archive
                                 &RawSnapDs,
                                 SnapBonus,
                                 sizeof(RawSnapDs));
-                            ParsedBlockPointer SnapBp = Zfs::DecodeBlockPointer(
-                                RawSnapDs.BlockPointer,
-                                SnapDsDnode.IsBigEndian);
+                            auto SnapBp = this->DecodeBlockPointer(
+                                RawSnapDs.BlockPointer);
 
                             std::string SnapPrefix = DatasetPrefix.empty()
                                 ? (".zfs\\snapshot\\" + Snap.Name)
@@ -2748,8 +2485,6 @@ namespace NanaZip::Codecs::Archive
                 }
             }
 
-            std::uint64_t ChildMapId =
-                Zfs::ReadUInt64(&RawDir.ChildDirectoryZapObject, DirBe);
             if (0 != ChildMapId)
             {
                 ParsedDnode ChildZapDnode;
@@ -2775,7 +2510,7 @@ namespace NanaZip::Codecs::Archive
                 {
                     if (Child.Name.empty() ||
                         '$' == Child.Name[0] ||
-                        !IsValidUtf8Component(Child.Name) ||
+                        !::IsValidUtf8Component(Child.Name) ||
                         Child.Integers.empty() ||
                         0 == Child.Integers[0])
                     {
@@ -2801,10 +2536,9 @@ namespace NanaZip::Codecs::Archive
         }
 
         bool FindActiveUberblock(
-            std::uint64_t BundleSize,
+            _In_ std::uint64_t BundleSize,
             LabelConfigInfo& OutLabelConfig,
-            ZFS_UBERBLOCK& OutUberblock,
-            PMO_BOOL OutUbIsBigEndian)
+            ZFS_UBERBLOCK& OutUberblock)
         {
             if (BundleSize < ZFS_VDEV_DATA_OFFSET + ZFS_SECTOR_SIZE)
             {
@@ -2853,7 +2587,7 @@ namespace NanaZip::Codecs::Archive
                     NvlistBytes.data(),
                     NvlistBytes.size()))
                 {
-                    Zfs::ParsePackedNvlistBuffer(
+                    ::ParsePackedNvlistBuffer(
                         NvlistBytes.data(),
                         NvlistBytes.size() - sizeof(ZFS_ZIO_BLOCK_TAIL),
                         CurrentConfig);
@@ -2894,30 +2628,24 @@ namespace NanaZip::Codecs::Archive
                         Off += SlotSize)
                     {
                         const std::uint8_t* SlotPtr = UbRingBytes.data() + Off;
-                        bool UbBe = false;
-                        if (ZFS_UBERBLOCK_MAGIC ==
-                            ::MoMileFixedIntegerReadLittleEndian64(SlotPtr))
-                        {
-                            UbBe = false;
-                        }
-                        else if (ZFS_UBERBLOCK_MAGIC ==
-                            ::MoMileFixedIntegerReadBigEndian64(SlotPtr))
-                        {
-                            UbBe = true;
-                        }
-                        else
+                        std::uint64_t Magic =
+                            ::MoMileFixedIntegerReadLittleEndian64(SlotPtr);
+                        if (ZFS_UBERBLOCK_MAGIC != Magic &&
+                            ZFS_UBERBLOCK_MAGIC_SWAPPED != Magic)
                         {
                             continue;
                         }
 
+                        this->m_IsCurrentBlockBigEndian =
+                            ZFS_UBERBLOCK_MAGIC_SWAPPED == Magic;
                         ZFS_UBERBLOCK RawUb = {};
                         std::memcpy(&RawUb, SlotPtr, sizeof(RawUb));
                         std::uint64_t UbVersion =
-                            Zfs::ReadUInt64(&RawUb.Version, UbBe);
+                            this->ReadUInt64(&RawUb.Version);
                         std::uint64_t UbTxg =
-                            Zfs::ReadUInt64(&RawUb.TransactionGroup, UbBe);
+                            this->ReadUInt64(&RawUb.TransactionGroup);
                         std::uint64_t UbTime =
-                            Zfs::ReadUInt64(&RawUb.Timestamp, UbBe);
+                            this->ReadUInt64(&RawUb.Timestamp);
 
                         if (0 == UbVersion || 0 == UbTxg)
                         {
@@ -2929,14 +2657,11 @@ namespace NanaZip::Codecs::Archive
                             continue;
                         }
 
-                        MO_BOOL TailBe = MO_FALSE;
-                        if (!Zfs::VerifySelfChecksummingSha256Block(
+                        if (!this->VerifySelfChecksummingSha256Block(
                             SlotPtr,
                             SlotSize,
                             UbArrayOffset + Off,
-                            UbArrayOffset + Off,
-                            &TailBe) ||
-                            (MO_FALSE != TailBe) != UbBe)
+                            UbArrayOffset + Off))
                         {
                             continue;
                         }
@@ -2948,7 +2673,7 @@ namespace NanaZip::Codecs::Archive
                             FoundAnyUberblock = true;
                             BestTxg = UbTxg;
                             BestTimestamp = UbTime;
-                            BestIsBigEndian = UbBe;
+                            BestIsBigEndian = this->m_IsCurrentBlockBigEndian;
                             OutUberblock = RawUb;
                             if (CurrentConfig.Valid)
                             {
@@ -2959,10 +2684,7 @@ namespace NanaZip::Codecs::Archive
                 }
             }
 
-            if (FoundAnyUberblock && OutUbIsBigEndian)
-            {
-                *OutUbIsBigEndian = BestIsBigEndian ? MO_TRUE : MO_FALSE;
-            }
+            this->m_IsCurrentBlockBigEndian = BestIsBigEndian;
             return FoundAnyUberblock;
         }
 
@@ -2984,7 +2706,7 @@ namespace NanaZip::Codecs::Archive
                 {
                     if (OutputStream)
                     {
-                        HRESULT hr = Zfs::WriteSequentialStream(
+                        HRESULT hr = ::WriteSequentialStream(
                             OutputStream,
                             Item.SymbolicLinkTarget.data(),
                             Item.SymbolicLinkTarget.size());
@@ -3000,9 +2722,7 @@ namespace NanaZip::Codecs::Archive
                 return S_OK;
             }
 
-            std::uint32_t DataBlockSize =
-                Zfs::GetDnodeDataBlockSize(Item.DataDnode);
-            if (0 == DataBlockSize)
+            if (0 == Item.DataDnode.DataBlockSize)
             {
                 *OutOperationResult = SevenZipExtractOperationResultDataError;
                 return S_OK;
@@ -3017,8 +2737,7 @@ namespace NanaZip::Codecs::Archive
                     Item.DataDnode,
                     BlockId,
                     false,
-                    BlockBytes,
-                    nullptr))
+                    BlockBytes))
                 {
                     *OutOperationResult =
                         SevenZipExtractOperationResultDataError;
@@ -3031,7 +2750,7 @@ namespace NanaZip::Codecs::Archive
                         static_cast<std::uint64_t>(BlockBytes.size())));
                 if (OutputStream && ChunkSize > 0)
                 {
-                    HRESULT hr = Zfs::WriteSequentialStream(
+                    HRESULT hr = ::WriteSequentialStream(
                         OutputStream,
                         BlockBytes.data(),
                         ChunkSize);
@@ -3086,21 +2805,15 @@ namespace NanaZip::Codecs::Archive
 
             LabelConfigInfo LabelConfig;
             ZFS_UBERBLOCK ActiveUb = {};
-            MO_BOOL UbIsBigEndian = MO_FALSE;
-            if (!this->FindActiveUberblock(
-                BundleSize,
-                LabelConfig,
-                ActiveUb,
-                &UbIsBigEndian))
+            if (!this->FindActiveUberblock(BundleSize, LabelConfig, ActiveUb))
             {
                 this->Close();
                 return S_FALSE;
             }
 
-            bool UbBe = (MO_FALSE != UbIsBigEndian);
-            this->m_PoolVersion = Zfs::ReadUInt64(&ActiveUb.Version, UbBe);
-            this->m_HasModifiedTime = TryConvertUnixTimeToFileTime(
-                Zfs::ReadUInt64(&ActiveUb.Timestamp, UbBe),
+            this->m_PoolVersion = this->ReadUInt64(&ActiveUb.Version);
+            this->m_HasModifiedTime = ::TryConvertUnixTimeToFileTime(
+                this->ReadUInt64(&ActiveUb.Timestamp),
                 0,
                 &this->m_ModifiedTime);
 
@@ -3128,7 +2841,7 @@ namespace NanaZip::Codecs::Archive
             }
 
             ParsedBlockPointer RootBp =
-                Zfs::DecodeBlockPointer(ActiveUb.RootBlockPointer, UbBe);
+                this->DecodeBlockPointer(ActiveUb.RootBlockPointer);
             MO_UINT64 MosType = 0;
             ParsedDnode MosMetaDnode;
             if (!this->ReadObjectSetFromBlockPointer(
@@ -3149,7 +2862,7 @@ namespace NanaZip::Codecs::Archive
                 ZFS_MOS_OBJECT_DIRECTORY_ID,
                 ObjDirDnode) ||
                 !this->EnumerateZapObject(ObjDirDnode, ObjDirAttrs) ||
-                !Zfs::FindZapUInt64(
+                !::FindZapUInt64(
                     ObjDirAttrs,
                     ZFS_MOS_ROOT_DATASET_KEY,
                     &RootDslDirId) ||
@@ -3163,7 +2876,7 @@ namespace NanaZip::Codecs::Archive
             {
                 MO_UINT64 ConfigObjId = 0;
                 ParsedDnode ConfigDnode;
-                if (Zfs::FindZapUInt64(
+                if (::FindZapUInt64(
                     ObjDirAttrs,
                     ZFS_MOS_CONFIG_KEY,
                     &ConfigObjId) &&
@@ -3173,14 +2886,11 @@ namespace NanaZip::Codecs::Archive
                         ConfigDnode))
                 {
                     const std::uint8_t* ConfigBonus =
-                        Zfs::GetDnodeBonusPointer(ConfigDnode);
+                        ::GetDnodeBonusPointer(ConfigDnode);
                     if (ConfigBonus &&
-                        Zfs::GetDnodeBonusLength(ConfigDnode) >=
-                            sizeof(MO_UINT64))
+                        ConfigDnode.BonusLength >= sizeof(MO_UINT64))
                     {
-                        std::uint64_t NvSize = Zfs::ReadUInt64(
-                            ConfigBonus,
-                            ConfigDnode.IsBigEndian);
+                        std::uint64_t NvSize = this->ReadUInt64(ConfigBonus);
                         std::vector<std::uint8_t> NvBytes;
                         LabelConfigInfo MosConfig;
                         if (this->ReadObjectBytes(
@@ -3188,7 +2898,7 @@ namespace NanaZip::Codecs::Archive
                             NvSize,
                             true,
                             NvBytes) &&
-                            Zfs::ParsePackedNvlistBuffer(
+                            ::ParsePackedNvlistBuffer(
                                 NvBytes.data(),
                                 NvBytes.size(),
                                 MosConfig))
@@ -3218,6 +2928,7 @@ namespace NanaZip::Codecs::Archive
         HRESULT STDMETHODCALLTYPE Close()
         {
             this->m_IsInitialized = false;
+            this->m_IsCurrentBlockBigEndian = false;
             this->m_PoolVersion = 0;
             this->m_PhysicalSize = 0;
             this->m_AllocatableSize = 0;
