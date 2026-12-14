@@ -188,7 +188,10 @@ bool CHeader::Parse(const Byte * const p)
     else
       MftRecordSizeLog = 0x100 - numClusters_per_MftRecord;
 #define k_MftRecordSizeLog_MAX  12
-    if (MftRecordSizeLog < SectorSizeLog || MftRecordSizeLog > k_MftRecordSizeLog_MAX)
+    // **************** NanaZip Modification Start ****************
+    // if (MftRecordSizeLog < SectorSizeLog || MftRecordSizeLog > k_MftRecordSizeLog_MAX)
+    if (MftRecordSizeLog < 9 || MftRecordSizeLog > k_MftRecordSizeLog_MAX)
+    // **************** NanaZip Modification End ****************
       return false;
   }
   {
@@ -1900,10 +1903,22 @@ HRESULT CDatabase::Open()
   {
   CMyComPtr<IInStream> mftStream;
   CMftRec mftRec;
+  // **************** NanaZip Modification Start ****************
+#if 0 // ******** Annotated 7-Zip Mainline Source Code snippet Start ********
   // MftRecordSizeLog >= SectorSizeLog
   const unsigned numSectorsInRec = 1u << (Header.MftRecordSizeLog - Header.SectorSizeLog);
+#endif // ******** Annotated 7-Zip Mainline Source Code snippet End ********
+  // Use a 512-byte fixup stride for records smaller than a logical sector.
+  const unsigned FixupStrideLog = Header.MftRecordSizeLog < Header.SectorSizeLog
+      ? 9 : Header.SectorSizeLog;
+  const unsigned NumFixups = static_cast<unsigned>(recSize >> FixupStrideLog);
+  // **************** NanaZip Modification End ****************
   {
-    if (!mftRec.ParseRec(ByteBuf, Header.SectorSizeLog, numSectorsInRec, 0, ReparseDataVector, NULL))
+    // **************** NanaZip Modification Start ****************
+    // if (!mftRec.ParseRec(ByteBuf, Header.SectorSizeLog, numSectorsInRec, 0, ReparseDataVector, NULL))
+    if (!mftRec.ParseRec(ByteBuf, FixupStrideLog, NumFixups, 0,
+        ReparseDataVector, NULL))
+    // **************** NanaZip Modification End ****************
       return S_FALSE;
     if (!mftRec.Is_Magic_FILE())
       return S_FALSE;
@@ -1961,8 +1976,12 @@ HRESULT CDatabase::Open()
         case kRecIndex_Volume: volInfo = &VolumeInfo; break;
         // case kRecIndex_Security: attrs = &SecurityAttrs; break;
       }
-      if (!rec.ParseRec(p, Header.SectorSizeLog, numSectorsInRec,
+      // **************** NanaZip Modification Start ****************
+      // if (!rec.ParseRec(p, Header.SectorSizeLog, numSectorsInRec,
+      //     recIndex, ReparseDataVector, volInfo))
+      if (!rec.ParseRec(p, FixupStrideLog, NumFixups,
           recIndex, ReparseDataVector, volInfo))
+      // **************** NanaZip Modification End ****************
         return S_FALSE;
       Recs.Add(rec);
     }
