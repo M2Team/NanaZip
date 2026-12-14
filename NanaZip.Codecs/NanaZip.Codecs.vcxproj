@@ -60,6 +60,7 @@
     <ClCompile Include="NanaZip.Codecs.Archive.ExFat.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Littlefs.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Romfs.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.StorageSpaces.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Ufs.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.WebAssembly.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Zealfs.cpp" />

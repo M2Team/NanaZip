@@ -110,6 +110,7 @@ namespace NanaZip::Codecs::Archive
     IInArchive* CreateLittlefs();
     IInArchive* CreateExFat();
     IInArchive* CreateZfs();
+    IInArchive* CreateStorageSpaces();
 }
 
 #endif // !NANAZIP_CODECS

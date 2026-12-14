@@ -204,6 +204,18 @@ namespace
             false,
             NanaZip::Codecs::Archive::CreateZfs
         },
+        {
+            "Windows Storage Spaces",
+            "img",
+            nullptr,
+            0,
+            0,
+            reinterpret_cast<const std::uint8_t*>("SPACEDB "),
+            0,
+            8,
+            false,
+            NanaZip::Codecs::Archive::CreateStorageSpaces
+        },
     };
 
     const std::size_t g_ArchiversCount =

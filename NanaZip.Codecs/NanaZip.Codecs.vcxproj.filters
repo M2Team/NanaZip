@@ -187,6 +187,7 @@
     <ClCompile Include="NanaZip.Codecs.Archive.Littlefs.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.ExFat.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Zfs.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.StorageSpaces.cpp" />
     <ClCompile Include="Zstandard\compress\zstd_preSplit.c">
       <Filter>Zstandard\compress</Filter>
     </ClCompile>
