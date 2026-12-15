@@ -276,6 +276,9 @@
     <Filter Include="Mile.Portable.Helpers.Unstaged">
       <UniqueIdentifier>{2ede4493-6888-4402-aa9d-823628b6bd21}</UniqueIdentifier>
     </Filter>
+    <Filter Include="SXSEXP">
+      <UniqueIdentifier>{66cd2491-4a8a-427e-b0e6-4163ce834b4e}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="BLAKE3\blake3.h">
@@ -504,5 +507,9 @@
     <ClInclude Include="NanaZip.Codecs.Specification.Wof.h" />
     <ClInclude Include="NanaZip.Codecs.Specification.Pri.h" />
     <ClInclude Include="NanaZip.Codecs.Specification.Gguf.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.SxS.h" />
+    <ClInclude Include="SXSEXP\wcp.h">
+      <Filter>SXSEXP</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>
