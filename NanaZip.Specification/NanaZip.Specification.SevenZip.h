@@ -428,6 +428,20 @@ public:
         _In_ INT32 OperationResult) = 0;
 };
 
+MIDL_INTERFACE("23170F69-40C1-278A-0000-000600300000")
+IArchiveOpenVolumeCallback : public IUnknown
+{
+public:
+
+    virtual HRESULT STDMETHODCALLTYPE GetProperty(
+        _In_ PROPID PropId,
+        _Inout_ LPPROPVARIANT Value) = 0;
+
+    virtual HRESULT STDMETHODCALLTYPE GetStream(
+        _In_ LPCWSTR Name,
+        _Out_ IInStream** Stream) = 0;
+};
+
 MIDL_INTERFACE("23170F69-40C1-278A-0000-000600400000")
 IInArchiveGetStream : public IUnknown
 {
