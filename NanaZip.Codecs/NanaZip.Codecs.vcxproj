@@ -52,6 +52,7 @@
     <ClCompile Include="NanaZip.Codecs.Archive.ElectronAsar.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.ExFat.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Littlefs.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.Ne.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Romfs.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.StorageSpaces.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Ufs.cpp" />

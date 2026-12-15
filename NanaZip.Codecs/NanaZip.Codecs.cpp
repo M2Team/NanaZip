@@ -228,6 +228,18 @@ namespace
             false,
             NanaZip::Codecs::Archive::CreateWof
         },
+        {
+            "New Executable (NE)",
+            "ne exe dll drv fon cpl scr",
+            nullptr,
+            0,
+            0,
+            reinterpret_cast<const std::uint8_t*>("MZ"),
+            0,
+            2,
+            false,
+            NanaZip::Codecs::Archive::CreateNe
+        },
     };
 
     const std::size_t g_ArchiversCount =

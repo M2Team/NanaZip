@@ -114,6 +114,7 @@ namespace NanaZip::Codecs::Archive
     IInArchive* CreateZfs();
     IInArchive* CreateStorageSpaces();
     IInArchive* CreateWof();
+    IInArchive* CreateNe();
 }
 
 namespace NanaZip::Codecs::Utilities
