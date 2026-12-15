@@ -119,6 +119,7 @@ namespace NanaZip::Codecs::Archive
     IInArchive* CreatePri();
     IInArchive* CreateSafeTensors();
     IInArchive* CreateGguf();
+    IInArchive* CreateSxS();
 }
 
 namespace NanaZip::Codecs::Utilities

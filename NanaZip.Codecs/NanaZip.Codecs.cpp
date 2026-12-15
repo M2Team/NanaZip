@@ -295,6 +295,23 @@ namespace
             false,
             NanaZip::Codecs::Archive::CreateGguf
         },
+        {
+            "Windows Side-by-Side (SxS)",
+            "sxs manifest dcm dcn dcd dcs",
+            nullptr,
+            SevenZipHandlerFlagMultiSignature |
+            SevenZipHandlerFlagModifiedTime,
+            0,
+            reinterpret_cast<const std::uint8_t*>(
+                "\004DCM\001"
+                "\004DCN\001"
+                "\004DCD\001"
+                "\004DCS\001"),
+            0,
+            20,
+            false,
+            NanaZip::Codecs::Archive::CreateSxS
+        },
     };
 
     const std::size_t g_ArchiversCount =

@@ -59,6 +59,7 @@
     <ClCompile Include="NanaZip.Codecs.Archive.Romfs.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.SafeTensors.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.StorageSpaces.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.SxS.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Ufs.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.WebAssembly.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Wof.cpp" />
