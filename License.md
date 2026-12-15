@@ -596,7 +596,10 @@ Creative Commons may be contacted at creativecommons.org.
 - Mile.Windows.Internal, https://github.com/ProjectMile/Mile.Windows.Internal
 - Mile.Windows.UniCrt, https://github.com/ProjectMile/Mile.Windows.UniCrt
 - Mile.Xaml, https://github.com/ProjectMile/Mile.Xaml
+- patcher9x, https://github.com/JHRobotics/patcher9x
 - RHash, https://github.com/rhash/RHash
+- SXSEXP, https://github.com/hfiref0x/SXSEXP
+- Windows App SDK, https://github.com/microsoft/WindowsAppSDK
 - Windows-driver-samples, https://github.com/microsoft/Windows-driver-samples
 - xxHash, https://github.com/Cyan4973/xxHash
 - Zstandard, https://github.com/facebook/zstd
