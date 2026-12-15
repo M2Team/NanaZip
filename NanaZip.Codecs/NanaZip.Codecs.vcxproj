@@ -170,6 +170,7 @@
     <ClInclude Include="NanaZip.Codecs.Specification.ExFat.h" />
     <ClInclude Include="NanaZip.Codecs.Specification.Littlefs.h" />
     <ClInclude Include="NanaZip.Codecs.Specification.StorageSpaces.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.Wof.h" />
     <ClInclude Include="NanaZip.Codecs.Specification.Zealfs.h" />
     <ClInclude Include="NanaZip.Codecs.Specification.Zfs.h" />
     <ClInclude Include="Zstandard\common\allocations.h" />
