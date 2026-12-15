@@ -18,7 +18,7 @@ For preview-only releases, please see
   - New Executable (NE) file (Thanks to gpt-6.3-astra max @ pi agent.)
   - Linear Executable (LE) file (Thanks to gpt-6.3-astra max @ pi agent.)
   - Package Resource Index (PRI) file (Thanks to gpt-6.3-astra max @ pi agent.)
-  - SafeTensors file (((Thanks to gpt-6.3-astra max @ pi agent.)
+  - SafeTensors file (Thanks to gpt-6.3-astra max @ pi agent.)
   - GGUF file (Thanks to gpt-6.3-astra max @ pi agent.)
   - Windows Side-by-Side (SxS) compressed file (Thanks to gpt-6.3-astra max @ pi
     agent.))
