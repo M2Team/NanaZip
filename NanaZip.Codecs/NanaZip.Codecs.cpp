@@ -240,6 +240,18 @@ namespace
             false,
             NanaZip::Codecs::Archive::CreateNe
         },
+        {
+            "Linear Executable (LE)",
+            "le vxd 386 exe dll w3 w4",
+            nullptr,
+            0,
+            0,
+            reinterpret_cast<const std::uint8_t*>("MZ"),
+            0,
+            2,
+            false,
+            NanaZip::Codecs::Archive::CreateLe
+        },
     };
 
     const std::size_t g_ArchiversCount =
