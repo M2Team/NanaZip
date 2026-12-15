@@ -118,3 +118,27 @@ MO_EXTERN_C MO_UINT8 MileDecodeLeb128(
     *OutputValue = Value;
     return Index;
 }
+
+MO_EXTERN_C MO_UINT32 MileComputeCrc32(
+    _Mo_In_ MO_UINT32 InitialCrc,
+    _Mo_In_ MO_CONSTANT_POINTER Buffer,
+    _Mo_In_ MO_UINTN Size)
+{
+    static MO_CONST MO_UINT32 CrcTable[16] =
+    {
+        0x00000000U, 0x1DB71064U, 0x3B6E20C8U, 0x26D930ACU,
+        0x76DC4190U, 0x6B6B51F4U, 0x4DB26158U, 0x5005713CU,
+        0xEDB88320U, 0xF00F9344U, 0xD6D6A3E8U, 0xCB61B38CU,
+        0x9B64C2B0U, 0x86D3D2D4U, 0xA00AE278U, 0xBDBDF21CU,
+    };
+
+    MO_UINT32 Crc = InitialCrc;
+    MO_CONST MO_UINT8* Data = static_cast<MO_CONST MO_UINT8*>(Buffer);
+    for (MO_UINTN Index = 0; Index < Size; ++Index)
+    {
+        Crc ^= Data[Index];
+        Crc = (Crc >> 4) ^ CrcTable[Crc & 0x0FU];
+        Crc = (Crc >> 4) ^ CrcTable[Crc & 0x0FU];
+    }
+    return Crc;
+}

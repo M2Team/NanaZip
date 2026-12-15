@@ -27,6 +27,8 @@
 #include <utility>
 #include <vector>
 
+#include "Mile.Helpers.Portable.Base.Unstaged.h"
+
 namespace
 {
     const std::uint32_t g_BufferSize = 1U << 16;
@@ -118,29 +120,6 @@ namespace
         const std::uint8_t* Data = nullptr;
         std::size_t Size = 0;
     };
-
-    std::uint32_t ComputeCrc32(
-        _In_ const void* Buffer,
-        _In_ std::size_t Size)
-    {
-        static const std::uint32_t CrcTable[16] =
-        {
-            0x00000000U, 0x1DB71064U, 0x3B6E20C8U, 0x26D930ACU,
-            0x76DC4190U, 0x6B6B51F4U, 0x4DB26158U, 0x5005713CU,
-            0xEDB88320U, 0xF00F9344U, 0xD6D6A3E8U, 0xCB61B38CU,
-            0x9B64C2B0U, 0x86D3D2D4U, 0xA00AE278U, 0xBDBDF21CU,
-        };
-
-        std::uint32_t Crc = UINT32_MAX;
-        const std::uint8_t* Data = static_cast<const std::uint8_t*>(Buffer);
-        for (std::size_t Index = 0; Index < Size; ++Index)
-        {
-            Crc ^= Data[Index];
-            Crc = (Crc >> 4) ^ CrcTable[Crc & 15];
-            Crc = (Crc >> 4) ^ CrcTable[Crc & 15];
-        }
-        return ~Crc;
-    }
 }
 
 namespace NanaZip::Codecs::Archive
@@ -260,7 +239,7 @@ namespace NanaZip::Codecs::Archive
                 Data + offsetof(SC_HEADER, CheckSum),
                 0,
                 sizeof(Header.CheckSum));
-            return ::ComputeCrc32(Data, SC_HEADER_SIZE) ==
+            return ~::MileComputeCrc32(UINT32_MAX, Data, SC_HEADER_SIZE) ==
                 this->ReadUInt32(&Header.CheckSum) ? S_OK : S_FALSE;
         }
 

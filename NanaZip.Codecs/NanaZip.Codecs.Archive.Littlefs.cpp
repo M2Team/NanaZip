@@ -22,6 +22,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include "Mile.Helpers.Portable.Base.Unstaged.h"
+
 namespace
 {
     struct PropertyItem
@@ -97,30 +99,6 @@ namespace
         LITTLEFS_V2_MOVE_STATE MoveState = {};
         std::vector<V2Slot> Slots;
     };
-
-    std::uint32_t ComputeCrc32(
-        _In_ std::uint32_t InitialCrc,
-        _In_ const void* Buffer,
-        _In_ std::size_t Size)
-    {
-        static const std::uint32_t CrcTable[16] =
-        {
-            0x00000000U, 0x1DB71064U, 0x3B6E20C8U, 0x26D930ACU,
-            0x76DC4190U, 0x6B6B51F4U, 0x4DB26158U, 0x5005713CU,
-            0xEDB88320U, 0xF00F9344U, 0xD6D6A3E8U, 0xCB61B38CU,
-            0x9B64C2B0U, 0x86D3D2D4U, 0xA00AE278U, 0xBDBDF21CU,
-        };
-
-        std::uint32_t Crc = InitialCrc;
-        const std::uint8_t* Data =
-            reinterpret_cast<const std::uint8_t*>(Buffer);
-        for (std::size_t Index = 0; Index < Size; ++Index)
-        {
-            Crc = (Crc >> 4) ^ CrcTable[(Crc ^ (Data[Index] >> 0)) & 0x0FU];
-            Crc = (Crc >> 4) ^ CrcTable[(Crc ^ (Data[Index] >> 4)) & 0x0FU];
-        }
-        return Crc;
-    }
 
     std::int32_t CompareSequence(
         _In_ std::uint32_t Left,
@@ -852,11 +830,11 @@ namespace NanaZip::Codecs::Archive
                     continue;
                 }
 
-                std::uint32_t Crc = ::ComputeCrc32(
+                std::uint32_t Crc = ::MileComputeCrc32(
                     LITTLEFS_CRC_INITIAL_VALUE,
                     CandidateData.data(),
                     UsedBytes);
-                if (0 != Crc)
+                if (Crc)
                 {
                     continue;
                 }
@@ -1372,7 +1350,7 @@ namespace NanaZip::Codecs::Archive
             std::uint32_t CommitCount = 0;
             std::uint32_t Offset = 0;
             std::uint32_t PrevTagValue = LITTLEFS_V2_INITIAL_TAG;
-            std::uint32_t Crc = ::ComputeCrc32(
+            std::uint32_t Crc = ::MileComputeCrc32(
                 LITTLEFS_CRC_INITIAL_VALUE,
                 BlockBytes.data(),
                 sizeof(LITTLEFS_V2_METADATA_BLOCK_HEADER));
@@ -1406,7 +1384,7 @@ namespace NanaZip::Codecs::Archive
                     break;
                 }
 
-                Crc = ::ComputeCrc32(
+                Crc = ::MileComputeCrc32(
                     Crc,
                     BlockBytes.data() + Offset,
                     sizeof(LITTLEFS_V2_METADATA_TAG));
@@ -1474,7 +1452,7 @@ namespace NanaZip::Codecs::Archive
                     continue;
                 }
 
-                Crc = ::ComputeCrc32(Crc, Payload, PayloadLength);
+                Crc = ::MileComputeCrc32(Crc, Payload, PayloadLength);
 
                 if (LITTLEFS_V2_TYPE_SPLICE == Type1)
                 {

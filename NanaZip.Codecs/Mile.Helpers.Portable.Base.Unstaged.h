@@ -34,4 +34,19 @@ MO_EXTERN_C MO_UINT8 MileDecodeLeb128(
     _Mo_In_ MO_BOOL SignedMode,
     _Mo_Out_ PMO_UINT64 OutputValue);
 
+/**
+ * @brief Updates a reflected CRC-32 using the polynomial 0xEDB88320.
+ * @param InitialCrc The initial state or the result of the previous call.
+ * @param Buffer The memory address of the bytes to process.
+ * @param Size The number of bytes to process.
+ * @return The updated state without a final XOR. If Size is zero, returns
+ *         InitialCrc without reading Buffer.
+ * @remarks For CRC-32/ISO-HDLC, start with MO_UINT32_MAX and complement the
+ *          result once after processing the last buffer.
+ */
+MO_EXTERN_C MO_UINT32 MileComputeCrc32(
+    _Mo_In_ MO_UINT32 InitialCrc,
+    _Mo_In_ MO_CONSTANT_POINTER Buffer,
+    _Mo_In_ MO_UINTN Size);
+
 #endif // !MILE_PORTABLE_HELPERS_BASE_UNSTAGED
