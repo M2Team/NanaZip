@@ -129,6 +129,14 @@ Kenji Mouri
   - littlefs v1/v2 file system image (Archiver, read-only)
   - exFAT file system image (Archiver, read-only)
   - ZFS file system image (Archiver, read-only)
+  - Windows Storage Spaces pool image (Archiver, read-only)
+  - Windows Overlay Filter (WOF) compressed data stream (Archiver, read-only)
+  - New Executable (NE) file (Archiver, read-only)
+  - Linear Executable (LE) file (Archiver, read-only)
+  - Package Resource Index (PRI) file (Archiver, read-only)
+  - SafeTensors file (Archiver, read-only)
+  - GGUF file (Archiver, read-only)
+  - Windows Side-by-Side (SxS) compressed file (Archiver, read-only)
 - Provide additional security mitigations.
   - Enable Control Flow Guard (CFG) to all target binaries for mitigating ROP
     attacks.
