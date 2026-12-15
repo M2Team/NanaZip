@@ -216,6 +216,18 @@ namespace
             false,
             NanaZip::Codecs::Archive::CreateStorageSpaces
         },
+        {
+            "Windows Overlay Filter",
+            "wof wofcompresseddata",
+            nullptr,
+            SevenZipHandlerFlagPureStartOpen,
+            0,
+            nullptr,
+            0,
+            0,
+            false,
+            NanaZip::Codecs::Archive::CreateWof
+        },
     };
 
     const std::size_t g_ArchiversCount =
