@@ -271,6 +271,18 @@ namespace
             false,
             NanaZip::Codecs::Archive::CreatePri
         },
+        {
+            "SafeTensors",
+            "safetensors",
+            nullptr,
+            SevenZipHandlerFlagPureStartOpen,
+            0,
+            reinterpret_cast<const std::uint8_t*>("\0\0\0\0{"),
+            4,
+            5,
+            false,
+            NanaZip::Codecs::Archive::CreateSafeTensors
+        },
     };
 
     const std::size_t g_ArchiversCount =

@@ -117,6 +117,7 @@ namespace NanaZip::Codecs::Archive
     IInArchive* CreateNe();
     IInArchive* CreateLe();
     IInArchive* CreatePri();
+    IInArchive* CreateSafeTensors();
 }
 
 namespace NanaZip::Codecs::Utilities

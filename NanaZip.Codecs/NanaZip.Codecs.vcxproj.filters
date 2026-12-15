@@ -232,6 +232,7 @@
     <ClCompile Include="NanaZip.Codecs.Utilities.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Le.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Pri.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.SafeTensors.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="NanaZip.Codecs.def" />
