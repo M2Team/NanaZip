@@ -283,6 +283,18 @@ namespace
             false,
             NanaZip::Codecs::Archive::CreateSafeTensors
         },
+        {
+            "GGUF",
+            "gguf",
+            nullptr,
+            0,
+            0,
+            reinterpret_cast<const std::uint8_t*>("GGUF"),
+            0,
+            4,
+            false,
+            NanaZip::Codecs::Archive::CreateGguf
+        },
     };
 
     const std::size_t g_ArchiversCount =

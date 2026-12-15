@@ -233,6 +233,7 @@
     <ClCompile Include="NanaZip.Codecs.Archive.Le.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Pri.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.SafeTensors.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.Gguf.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="NanaZip.Codecs.def" />
