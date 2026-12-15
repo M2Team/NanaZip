@@ -3,6 +3,59 @@
 For preview-only releases, please see
 [NanaZip Preview Release Notes](ReleaseNotesPreview.md).
 
+**NanaZip 7.0, version 2612.1 (7.0.19xx.0)**
+
+- Introduce the readonly support for the following archive types:
+  - ZealFS v2 file system image (Thanks to gemini-4-carbon medium @ pi agent.)
+  - littlefs v1/v2 file system image (Thanks to gemini-4-carbon medium @ pi
+    agent.)
+  - exFAT file system image (Thanks to gemini-4-carbon medium @ pi agent.)
+  - ZFS file system image (Thanks to gemini-4-carbon medium @ pi agent and
+    gpt-6.3-astra max @ pi agent.)
+  - Windows Storage Spaces pool image (Thanks to gpt-6.3-astra max @ pi agent.)
+  - Windows Overlay Filter (WOF) compressed data stream (Thanks to gpt-6.3-astra
+    max @ pi agent.)
+  - New Executable (NE) file (Thanks to gpt-6.3-astra max @ pi agent.)
+  - Linear Executable (LE) file (Thanks to gpt-6.3-astra max @ pi agent.)
+  - Package Resource Index (PRI) file (Thanks to gpt-6.3-astra max @ pi agent.)
+  - SafeTensors file (((Thanks to gpt-6.3-astra max @ pi agent.)
+  - GGUF file (Thanks to gpt-6.3-astra max @ pi agent.)
+  - Windows Side-by-Side (SxS) compressed file (Thanks to gpt-6.3-astra max @ pi
+    agent.))
+- Fix handling issues for Smart Extract. (Contributed by Bodlux.)
+- Fix the NTFS handler to support MFT records smaller than a logical sector.
+  (Thanks to gpt-6.3-astra max @ pi agent.)
+- Fix the invisible selected item issue in Win32 ComboBox dropdown list on newer
+  Windows 11 builds. (Thanks to gemini-4-carbon medium @ pi agent.) 
+- Fix the crash issue in the modern progress window when ITaskbarList3::HrInit
+  fails. (Collaborate with claude-opus-5-5 @ Claude Code.) (Contributed by
+  rojnwa.)
+- Fix ZstdEncoder multithreading and property handling. (Collaborate with
+  gemini-4-carbon high @ pi agent.) (Contributed by zennnnnnn11.)
+- Tidy XAML Islands focus navigation implementation for NanaZip File Manager
+  main window. (Thanks to gemini-4-carbon medium @ pi agent.)
+- Simplify and standardize XAML status bar implementation for NanaZip File
+  Manager main window. (Thanks to gemini-4-carbon medium @ pi agent.)
+- Synchronize 7-Zip mainline implementations to 26.06. (Except the NanaZip File
+  Manager.) (Thanks to Igor Pavlov.)
+- Synchronize the 7-Zip ZS implementations to
+  https://github.com/mcmilk/7-Zip-zstd/tree/cc4b88d261a4ad6f29d12f78afccf4227afade57.
+- Synchronize Zstandard and builtin xxHash implementations to v1.6.0.
+  (https://github.com/facebook/zstd/releases/tag/v1.6.0)
+- Synchronize the LZ4 implementations to 1.11.1.
+  (https://github.com/lz4/lz4/releases/tag/v1.11.1)
+- Synchronize the Lizard implementation to v2.2
+  https://github.com/inikep/lizard/releases/tag/v2.2.
+- Update Brazilian Portuguese translation. (Contributed by maisondasilva.)
+- Update Italian translations. (Contributed by maisondasilva.)
+- Update Simplified Chinese translation. (Contributed by 刘湘鹏.)
+- Remove unused NanaZip::UI::ShowAboutDialog in NanaZip.UI.Modern. (Thanks to
+  gemini-4-carbon medium @ pi agent.)
+- Remove unused littlefs library in NanaZip.Codecs.
+- Update Mile.Mobility to 1.1.755.
+- Update Mile.Windows.Internal to 1.0.3798.
+- Update Mile.Windows.Helpers to 1.0.1485.
+
 **NanaZip 7.0, version 2610.2 (7.0.1882.0)**
 
 - Synchronize 7-Zip mainline implementations to 26.05. (Except the NanaZip File
