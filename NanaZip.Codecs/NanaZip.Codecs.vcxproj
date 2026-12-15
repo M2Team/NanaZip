@@ -88,6 +88,7 @@
     <ClCompile Include="NanaZip.Codecs.Hash.Xxh364.cpp" />
     <ClCompile Include="NanaZip.Codecs.Hash.Xxh64.cpp" />
     <ClCompile Include="NanaZip.Codecs.SevenZipWrapper.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Utilities.cpp" />
     <ClCompile Include="Zstandard\common\debug.c" />
     <ClCompile Include="Zstandard\common\entropy_common.c" />
     <ClCompile Include="Zstandard\common\error_private.c" />

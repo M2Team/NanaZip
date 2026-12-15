@@ -228,6 +228,7 @@
     <ClCompile Include="Mile.Helpers.Portable.Base.Unstaged.cpp">
       <Filter>Mile.Portable.Helpers.Unstaged</Filter>
     </ClCompile>
+    <ClCompile Include="NanaZip.Codecs.Utilities.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="NanaZip.Codecs.def" />
