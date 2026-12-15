@@ -33,7 +33,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <PreprocessorDefinitions>NO_XXHASH;FL2_7ZIP_BUILD;ZSTD_LEGACY_SUPPORT;ZSTD_MULTITHREAD;NO_IMPORT_EXPORT;LFS_READONLY;LFS_MULTIVERSION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NO_XXHASH;FL2_7ZIP_BUILD;ZSTD_LEGACY_SUPPORT;ZSTD_MULTITHREAD;NO_IMPORT_EXPORT;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <ModuleDefinitionFile>NanaZip.Codecs.def</ModuleDefinitionFile>
@@ -47,13 +47,6 @@
   <ItemGroup>
     <None Include="GmSSL\sm3_arm64.c" />
     <None Include="GmSSL\sm3_sse.c" />
-    <ClCompile Include="LittleFS\lfs.c">
-      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <DisableSpecificWarnings>4146;4244;4267;4456;4701;</DisableSpecificWarnings>
-    </ClCompile>
-    <ClCompile Include="LittleFS\lfs_util.c">
-      <DisableSpecificWarnings>4146;</DisableSpecificWarnings>
-    </ClCompile>
     <ClCompile Include="Mile.Helpers.Portable.Base.Unstaged.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.DotNetSingleFile.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.ElectronAsar.cpp" />
@@ -171,8 +164,6 @@
     <ClInclude Include="FreeBSD\dinode.h" />
     <ClInclude Include="FreeBSD\dir.h" />
     <ClInclude Include="FreeBSD\fs.h" />
-    <ClInclude Include="LittleFS\lfs.h" />
-    <ClInclude Include="LittleFS\lfs_util.h" />
     <ClInclude Include="Mile.Helpers.Portable.Base.Unstaged.h" />
     <ClInclude Include="NanaZip.Codecs.h" />
     <ClInclude Include="NanaZip.Codecs.SevenZipWrapper.h" />
