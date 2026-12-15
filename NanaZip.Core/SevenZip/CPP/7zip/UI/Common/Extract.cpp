@@ -222,7 +222,10 @@ static HRESULT DecompressArchive(
           break;
       }
       if (firstLevelSet.size() > 1)
-        ecs->OutDir += replaceName;
+      {
+        ecs->OutDir += us2fs(Get_Correct_FsFile_Name(replaceName));
+        NFile::NName::NormalizeDirPathPrefix(ecs->OutDir);
+      }
     }
     // **************** NanaZip Modification End ****************
 
