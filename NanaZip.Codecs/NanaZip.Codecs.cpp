@@ -252,6 +252,25 @@ namespace
             false,
             NanaZip::Codecs::Archive::CreateLe
         },
+        {
+            "Package Resource Index (PRI)",
+            "pri",
+            nullptr,
+            SevenZipHandlerFlagMultiSignature,
+            0,
+            reinterpret_cast<const std::uint8_t*>(
+                "\010mrm_pri0"
+                "\010mrm_pri1"
+                "\010mrm_prif"
+                "\010mrm_pri2"
+                "\010mrm_pri3"
+                "\010mrm_vnxt"
+                "\010mrm_test"),
+            0,
+            63,
+            false,
+            NanaZip::Codecs::Archive::CreatePri
+        },
     };
 
     const std::size_t g_ArchiversCount =

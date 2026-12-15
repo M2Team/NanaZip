@@ -231,6 +231,7 @@
     </ClCompile>
     <ClCompile Include="NanaZip.Codecs.Utilities.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Le.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.Pri.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="NanaZip.Codecs.def" />
