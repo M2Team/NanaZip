@@ -120,6 +120,7 @@ namespace NanaZip::Codecs::Archive
     IInArchive* CreateSafeTensors();
     IInArchive* CreateGguf();
     IInArchive* CreateSxS();
+    IInArchive* CreateRegistryHive();
 }
 
 namespace NanaZip::Codecs::Utilities

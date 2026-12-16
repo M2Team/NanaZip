@@ -312,6 +312,18 @@ namespace
             false,
             NanaZip::Codecs::Archive::CreateSxS
         },
+        {
+            "Windows Registry Hive",
+            "hiv hve hive dat",
+            nullptr,
+            SevenZipHandlerFlagModifiedTime,
+            0,
+            reinterpret_cast<const std::uint8_t*>("regf"),
+            0,
+            4,
+            false,
+            NanaZip::Codecs::Archive::CreateRegistryHive
+        },
     };
 
     const std::size_t g_ArchiversCount =

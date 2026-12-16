@@ -235,6 +235,7 @@
     <ClCompile Include="NanaZip.Codecs.Archive.SafeTensors.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Gguf.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.SxS.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.RegistryHive.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="NanaZip.Codecs.def" />
