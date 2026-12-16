@@ -13,9 +13,8 @@
 
 #include <Mile.Mobility.Portable.Types.h>
 
-// Based on the types and file access routines in the matching x86 offreg.dll
-// and offreg.pdb from Windows 10.0.14347.1000. Multi-byte fields are little
-// endian. Cell indices are byte offsets from the first bin, not the file.
+// Multi-byte fields are little endian. Cell indices are byte offsets from
+// the first bin, not the file.
 
 #define HBASE_BLOCK_SIGNATURE 0x66676572U // regf
 #define HBIN_SIGNATURE 0x6E696268U // hbin
