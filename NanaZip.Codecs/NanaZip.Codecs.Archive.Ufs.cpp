@@ -43,20 +43,19 @@
 
 namespace
 {
-    // Win32 time epoch is 00:00:00, January 1 1601.
-    // UNIX time epoch is 00:00:00, January 1 1970.
-    // There are 11644473600 seconds between these two epochs.
-    const std::uint64_t SecondsBetweenWin32TimeAndUnixTime = 11644473600ULL;
-
     FILETIME ToFileTime(
-        std::uint64_t UnixTimeSeconds,
-        std::uint64_t UnixTimeNanoseconds)
+        _In_ std::int64_t UnixTimeSeconds,
+        _In_ std::int32_t UnixTimeNanoseconds)
     {
-        std::uint64_t RawResult = UnixTimeSeconds;
-        RawResult += SecondsBetweenWin32TimeAndUnixTime;
-        RawResult *= 1000 * 1000 * 10;
-        RawResult += UnixTimeNanoseconds / 100;
-        FILETIME Result;
+        if (UnixTimeNanoseconds < 0)
+        {
+            return {};
+        }
+
+        std::uint64_t RawResult = ::MileConvertUnixTimeToFileTime(
+            UnixTimeSeconds,
+            UnixTimeNanoseconds);
+        FILETIME Result = {};
         Result.dwLowDateTime = static_cast<DWORD>(RawResult);
         Result.dwHighDateTime = static_cast<DWORD>(RawResult >> 32);
         return Result;
@@ -1302,7 +1301,7 @@ namespace NanaZip::Codecs::Archive
             {
             case SevenZipArchiveModifiedTime:
             {
-                std::uint64_t PosixModifiedTimeSecond = 0;
+                std::int64_t PosixModifiedTimeSecond = 0;
                 if (this->m_IsUfs2)
                 {
                     PosixModifiedTimeSecond = this->ReadInt64(

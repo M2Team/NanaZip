@@ -25,14 +25,10 @@
 #include <unordered_set>
 #include <vector>
 
+#include "Mile.Helpers.Portable.Base.Unstaged.h"
+
 namespace
 {
-    // Win32 time epoch is 00:00:00, January 1 1601.
-    // UNIX time epoch is 00:00:00, January 1 1970.
-    // There are 11644473600 seconds between these two epochs.
-    const std::uint64_t g_SecondsBetweenWin32AndUnix = 11644473600ULL;
-    const std::uint64_t g_TicksPerSecond = 10000000ULL;
-
     const std::uint32_t g_MaximumGangDepth = 8;
     const std::uint32_t g_MaximumDirectoryDepth = 256;
     const std::uint32_t g_MaximumDatasetDepth = 64;
@@ -44,41 +40,22 @@ namespace
     const std::uint8_t g_SaBonusType = 44;
     const std::uint32_t g_SaMagic = 0x002F505AU;
 
-    bool TryConvertUnixTimeToFileTime(
-        std::uint64_t Seconds,
-        std::uint64_t Nanoseconds,
-        PFILETIME OutFileTime)
+    FILETIME ToFileTime(
+        _In_ std::uint64_t UnixTimeSeconds,
+        _In_ std::uint64_t UnixTimeNanoseconds)
     {
-        if (!OutFileTime)
+        if (UnixTimeSeconds > INT64_MAX)
         {
-            return false;
+            return {};
         }
 
-        MO_UINT64 TotalSeconds = 0;
-        MO_UINT64 BaseTicks = 0;
-        MO_UINT64 FinalTicks = 0;
-        if (!::MoMileFixedIntegerCheckedAddition64(
-            &TotalSeconds,
-            MO_FALSE,
-            Seconds,
-            g_SecondsBetweenWin32AndUnix) ||
-            !::MoMileFixedIntegerCheckedMultiplication64(
-                &BaseTicks,
-                MO_FALSE,
-                TotalSeconds,
-                g_TicksPerSecond) ||
-            !::MoMileFixedIntegerCheckedAddition64(
-                &FinalTicks,
-                MO_FALSE,
-                BaseTicks,
-                Nanoseconds / 100ULL))
-        {
-            return false;
-        }
-
-        OutFileTime->dwLowDateTime = static_cast<DWORD>(FinalTicks);
-        OutFileTime->dwHighDateTime = static_cast<DWORD>(FinalTicks >> 32);
-        return true;
+        std::uint64_t RawResult = ::MileConvertUnixTimeToFileTime(
+            static_cast<std::int64_t>(UnixTimeSeconds),
+            UnixTimeNanoseconds);
+        FILETIME Result = {};
+        Result.dwLowDateTime = static_cast<DWORD>(RawResult);
+        Result.dwHighDateTime = static_cast<DWORD>(RawResult >> 32);
+        return Result;
     }
 
     bool IsValidUtf8Component(
@@ -341,10 +318,7 @@ namespace
         std::uint32_t Mode = 0;
         std::uint32_t UserId = 0;
         std::uint32_t GroupId = 0;
-        bool HasAccessTime = false;
-        bool HasModifiedTime = false;
-        bool HasChangeTime = false;
-        bool HasCreationTime = false;
+        bool HasTimestamps = false;
         FILETIME AccessTime = {};
         FILETIME ModifiedTime = {};
         FILETIME ChangeTime = {};
@@ -660,7 +634,6 @@ namespace NanaZip::Codecs::Archive
         std::uint64_t m_AllocatableSize = 0;
         std::uint64_t m_FreeSpace = 0;
         bool m_HasFreeSpace = false;
-        bool m_HasModifiedTime = false;
         FILETIME m_ModifiedTime = {};
         std::string m_VolumeName;
         std::uint32_t m_LocalTopVdevId = 0;
@@ -2105,22 +2078,19 @@ namespace NanaZip::Codecs::Archive
                 Item.GroupId = static_cast<std::uint32_t>(
                     this->ReadUInt64(&RawZnode.GroupId));
 
-                Item.HasAccessTime = ::TryConvertUnixTimeToFileTime(
+                Item.HasTimestamps = true;
+                Item.AccessTime = ::ToFileTime(
                     this->ReadUInt64(&RawZnode.AccessTime[0]),
-                    this->ReadUInt64(&RawZnode.AccessTime[1]),
-                    &Item.AccessTime);
-                Item.HasModifiedTime = ::TryConvertUnixTimeToFileTime(
+                    this->ReadUInt64(&RawZnode.AccessTime[1]));
+                Item.ModifiedTime = ::ToFileTime(
                     this->ReadUInt64(&RawZnode.ModifiedTime[0]),
-                    this->ReadUInt64(&RawZnode.ModifiedTime[1]),
-                    &Item.ModifiedTime);
-                Item.HasChangeTime = ::TryConvertUnixTimeToFileTime(
+                    this->ReadUInt64(&RawZnode.ModifiedTime[1]));
+                Item.ChangeTime = ::ToFileTime(
                     this->ReadUInt64(&RawZnode.ChangeTime[0]),
-                    this->ReadUInt64(&RawZnode.ChangeTime[1]),
-                    &Item.ChangeTime);
-                Item.HasCreationTime = ::TryConvertUnixTimeToFileTime(
+                    this->ReadUInt64(&RawZnode.ChangeTime[1]));
+                Item.CreationTime = ::ToFileTime(
                     this->ReadUInt64(&RawZnode.CreationTime[0]),
-                    this->ReadUInt64(&RawZnode.CreationTime[1]),
-                    &Item.CreationTime);
+                    this->ReadUInt64(&RawZnode.CreationTime[1]));
 
                 // With bit 0 set in the dnode flags byte, usage is already
                 // measured in bytes rather than 512-byte sectors.
@@ -2812,10 +2782,9 @@ namespace NanaZip::Codecs::Archive
             }
 
             this->m_PoolVersion = this->ReadUInt64(&ActiveUb.Version);
-            this->m_HasModifiedTime = ::TryConvertUnixTimeToFileTime(
+            this->m_ModifiedTime = ::ToFileTime(
                 this->ReadUInt64(&ActiveUb.Timestamp),
-                0,
-                &this->m_ModifiedTime);
+                0);
 
             if (LabelConfig.Valid)
             {
@@ -2934,7 +2903,6 @@ namespace NanaZip::Codecs::Archive
             this->m_AllocatableSize = 0;
             this->m_FreeSpace = 0;
             this->m_HasFreeSpace = false;
-            this->m_HasModifiedTime = false;
             this->m_ModifiedTime = {};
             this->m_VolumeName.clear();
             this->m_LocalTopVdevId = 0;
@@ -3029,7 +2997,7 @@ namespace NanaZip::Codecs::Archive
             }
             case SevenZipArchiveCreationTime:
             {
-                if (Item.HasCreationTime)
+                if (Item.HasTimestamps)
                 {
                     Value->filetime = Item.CreationTime;
                     Value->vt = VT_FILETIME;
@@ -3038,7 +3006,7 @@ namespace NanaZip::Codecs::Archive
             }
             case SevenZipArchiveAccessTime:
             {
-                if (Item.HasAccessTime)
+                if (Item.HasTimestamps)
                 {
                     Value->filetime = Item.AccessTime;
                     Value->vt = VT_FILETIME;
@@ -3047,7 +3015,7 @@ namespace NanaZip::Codecs::Archive
             }
             case SevenZipArchiveModifiedTime:
             {
-                if (Item.HasModifiedTime)
+                if (Item.HasTimestamps)
                 {
                     Value->filetime = Item.ModifiedTime;
                     Value->vt = VT_FILETIME;
@@ -3056,7 +3024,7 @@ namespace NanaZip::Codecs::Archive
             }
             case SevenZipArchiveMetadataChangedTime:
             {
-                if (Item.HasChangeTime)
+                if (Item.HasTimestamps)
                 {
                     Value->filetime = Item.ChangeTime;
                     Value->vt = VT_FILETIME;
@@ -3333,11 +3301,8 @@ namespace NanaZip::Codecs::Archive
             }
             case SevenZipArchiveModifiedTime:
             {
-                if (this->m_HasModifiedTime)
-                {
-                    Value->filetime = this->m_ModifiedTime;
-                    Value->vt = VT_FILETIME;
-                }
+                Value->filetime = this->m_ModifiedTime;
+                Value->vt = VT_FILETIME;
                 break;
             }
             case SevenZipArchiveUnpackVersion:

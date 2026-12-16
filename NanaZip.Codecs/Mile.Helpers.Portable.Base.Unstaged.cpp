@@ -10,6 +10,8 @@
 
 #include "Mile.Helpers.Portable.Base.Unstaged.h"
 
+#include <Mile.Mobility.Utilities.FixedInteger.h>
+
 MO_EXTERN_C MO_UINT8 MileDecodeLeb128(
     _Mo_In_ MO_CONSTANT_POINTER BaseAddress,
     _Mo_In_ MO_UINT8 MaximumBits,
@@ -141,4 +143,50 @@ MO_EXTERN_C MO_UINT32 MileComputeCrc32(
         Crc = (Crc >> 4) ^ CrcTable[Crc & 0x0FU];
     }
     return Crc;
+}
+
+namespace
+{
+    // Win32 time epoch is 00:00:00, January 1 1601.
+    // UNIX time epoch is 00:00:00, January 1 1970.
+    // There are 11644473600 seconds between these two epochs.
+    MO_CONST MO_UINT64 g_SecondsBetweenWin32TimeAndUnixTime = 11644473600ULL;
+    MO_CONST MO_UINT64 g_FileTimeTicksPerSecond = 10000000ULL;
+    MO_CONST MO_UINT64 g_NanosecondsPerFileTimeTick = 100ULL;
+}
+
+MO_EXTERN_C MO_UINT64 MileConvertUnixTimeToFileTime(
+    _Mo_In_ MO_INT64 UnixTimeSeconds,
+    _Mo_In_ MO_UINT64 UnixTimeNanoseconds)
+{
+    // Take the magnitude in unsigned arithmetic to handle MO_INT64_MIN.
+    MO_UINT64 SecondsSince1601 = 0;
+    MO_BOOL ValidSeconds = UnixTimeSeconds < 0
+        ? ::MoMileFixedIntegerCheckedSubtraction64(
+            &SecondsSince1601,
+            MO_FALSE,
+            g_SecondsBetweenWin32TimeAndUnixTime,
+            0ULL - static_cast<MO_UINT64>(UnixTimeSeconds))
+        : ::MoMileFixedIntegerCheckedAddition64(
+            &SecondsSince1601,
+            MO_FALSE,
+            g_SecondsBetweenWin32TimeAndUnixTime,
+            static_cast<MO_UINT64>(UnixTimeSeconds));
+    MO_UINT64 Ticks = 0;
+    if (!ValidSeconds ||
+        !::MoMileFixedIntegerCheckedMultiplication64(
+            &Ticks,
+            MO_FALSE,
+            SecondsSince1601,
+            g_FileTimeTicksPerSecond) ||
+        !::MoMileFixedIntegerCheckedAddition64(
+            &Ticks,
+            MO_FALSE,
+            Ticks,
+            UnixTimeNanoseconds / g_NanosecondsPerFileTimeTick))
+    {
+        return 0;
+    }
+
+    return Ticks;
 }

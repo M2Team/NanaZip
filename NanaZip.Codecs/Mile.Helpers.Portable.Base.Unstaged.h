@@ -49,4 +49,16 @@ MO_EXTERN_C MO_UINT32 MileComputeCrc32(
     _Mo_In_ MO_CONSTANT_POINTER Buffer,
     _Mo_In_ MO_UINTN Size);
 
+/**
+ * @brief Converts a Unix timestamp to a Windows file time.
+ * @param UnixTimeSeconds Whole seconds since January 1, 1970, UTC. Negative
+ *                        values represent times before the Unix epoch.
+ * @param UnixTimeNanoseconds Additional nanoseconds, truncated to 100 ns.
+ * @return The number of 100-nanosecond intervals since January 1, 1601, UTC,
+ *         or zero if the timestamp is out of range.
+ */
+MO_EXTERN_C MO_UINT64 MileConvertUnixTimeToFileTime(
+    _Mo_In_ MO_INT64 UnixTimeSeconds,
+    _Mo_In_ MO_UINT64 UnixTimeNanoseconds);
+
 #endif // !MILE_PORTABLE_HELPERS_BASE_UNSTAGED
