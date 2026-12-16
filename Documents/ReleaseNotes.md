@@ -3,7 +3,7 @@
 For preview-only releases, please see
 [NanaZip Preview Release Notes](ReleaseNotesPreview.md).
 
-**NanaZip 7.0, version 2612.1 (7.0.19xx.0)**
+**NanaZip 7.0, version 2612.1 (7.0.1933.0)**
 
 - Introduce the readonly support for the following archive types:
   - ZealFS v2 file system image (Thanks to gemini-4-carbon medium @ pi agent.)
@@ -22,6 +22,7 @@ For preview-only releases, please see
   - GGUF file (Thanks to gpt-6.3-astra max @ pi agent.)
   - Windows Side-by-Side (SxS) compressed file (Thanks to gpt-6.3-astra max @ pi
     agent.))
+  - Windows Registry Hive (Thanks to gpt-6.3-astra max @ pi agent.)
 - Fix handling issues for Smart Extract. (Contributed by Bodlux.)
 - Fix the NTFS handler to support MFT records smaller than a logical sector.
   (Thanks to gpt-6.3-astra max @ pi agent.)
@@ -55,6 +56,7 @@ For preview-only releases, please see
 - Update Mile.Mobility to 1.1.755.
 - Update Mile.Windows.Internal to 1.0.3798.
 - Update Mile.Windows.Helpers to 1.0.1485.
+- Improve several implementations.
 
 **NanaZip 7.0, version 2610.2 (7.0.1882.0)**
 

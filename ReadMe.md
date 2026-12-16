@@ -137,6 +137,7 @@ Kenji Mouri
   - SafeTensors file (Archiver, read-only)
   - GGUF file (Archiver, read-only)
   - Windows Side-by-Side (SxS) compressed file (Archiver, read-only)
+  - Windows Registry Hive file (Archiver, read-only)
 - Provide additional security mitigations.
   - Enable Control Flow Guard (CFG) to all target binaries for mitigating ROP
     attacks.
