@@ -509,6 +509,7 @@
     <ClInclude Include="NanaZip.Codecs.Specification.Pri.h" />
     <ClInclude Include="NanaZip.Codecs.Specification.Gguf.h" />
     <ClInclude Include="NanaZip.Codecs.Specification.SxS.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.RegistryHive.h" />
     <ClInclude Include="SXSEXP\wcp.h">
       <Filter>SXSEXP</Filter>
     </ClInclude>
