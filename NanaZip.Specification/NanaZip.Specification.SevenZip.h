@@ -439,7 +439,7 @@ public:
 
     virtual HRESULT STDMETHODCALLTYPE GetStream(
         _In_ LPCWSTR Name,
-        _Out_ IInStream** Stream) = 0;
+        _Out_ IInStream** InStream) = 0;
 };
 
 MIDL_INTERFACE("23170F69-40C1-278A-0000-000600400000")
