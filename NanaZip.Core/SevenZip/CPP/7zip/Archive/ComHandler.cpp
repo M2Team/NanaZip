@@ -13,11 +13,16 @@
 #include "../Common/RegisterArc.h"
 #include "../Common/StreamObjects.h"
 #include "../Common/StreamUtils.h"
+// **************** NanaZip Modification Start ****************
 #include "../../Common/StringConvert.h"
+// **************** NanaZip Modification End ****************
+
 #include "../Compress/CopyCoder.h"
 
 #include "Common/ItemNameUtils.h"
+// **************** NanaZip Modification Start ****************
 #include "Cab/CabHandler.h"
+// **************** NanaZip Modification End ****************
 
 #define Get16(p) GetUi16a(p)
 #define Get32(p) GetUi32a(p)
@@ -1148,13 +1153,14 @@ HRESULT CDatabase::Open(IInStream *inStream)
 
 
 
+// **************** NanaZip Modification Start ****************
 struct CMsiFile
 {
   UString Path;
   UInt64 Size;
   FILETIME MTime;
-  UInt32 CabRef;    
-  UInt32 CabIndex;  
+  UInt32 CabRef;
+  UInt32 CabIndex;
 };
 
 struct CMsiTable
@@ -1168,7 +1174,7 @@ struct CMsiTable
   UInt32 Get(unsigned row, unsigned col) const
   {
     const unsigned w = Widths[col];
-    const Byte* p = (const Byte*)Data + Offsets[col] + (size_t)row * w;
+    const Byte *p = (const Byte *)Data + Offsets[col] + (size_t)row * w;
     UInt32 v = GetUi16(p);
     if (w == 3) v |= (UInt32)p[2] << 16;
     if (w == 4) v = GetUi32(p);
@@ -1181,17 +1187,17 @@ struct CMsiStrings
   UStringVector Strings;
   unsigned RefSize;
 
-  bool Load(const CByteBuffer& pool, const CByteBuffer& data)
+  bool Load(const CByteBuffer &pool, const CByteBuffer &data)
   {
     if (pool.Size() < 4)
       return false;
-    const Byte* p = pool;
+    const Byte *p = pool;
     const UINT codePage = GetUi16(p);
     RefSize = (GetUi16(p + 2) & 0x8000) ? 3 : 2;
     const size_t count = pool.Size() / 4;
     size_t offset = 0;
     Strings.Clear();
-    Strings.AddNew(); 
+    Strings.AddNew();
     for (size_t i = 1; i < count;)
     {
       size_t len = GetUi16(p + i * 4);
@@ -1209,24 +1215,24 @@ struct CMsiStrings
         return false;
       AString a;
       if (len != 0)
-        a.SetFrom_CalcLen((const char*)(const Byte*)data + offset, (unsigned)len);
+        a.SetFrom_CalcLen((const char *)(const Byte *)data + offset, (unsigned)len);
       offset += len;
       Strings.Add(MultiByteToUnicodeString(a, codePage));
     }
     return true;
   }
 
-  bool InitTable(const CByteBuffer& columns, const char* tableName, CMsiTable& t) const
+  bool InitTable(const CByteBuffer &columns, const char *tableName, CMsiTable &t) const
   {
     const unsigned r = RefSize;
     const size_t n = columns.Size() / (r * 2 + 4);
-    const Byte* p = columns;
+    const Byte *p = columns;
     t.NumCols = 0;
     unsigned types[32] = {};
     bool present[32] = {};
     for (size_t i = 0; i < n; i++)
     {
-      const Byte* s = p + i * r;
+      const Byte *s = p + i * r;
       UInt32 id = GetUi16(s);
       if (r == 3) id |= (UInt32)s[2] << 16;
       if (id >= Strings.Size() || !Strings[id].IsEqualTo(tableName))
@@ -1245,12 +1251,12 @@ struct CMsiStrings
     for (unsigned c = 0; c < t.NumCols; c++)
     {
       if (!present[c])
-        return false; 
+        return false;
       const unsigned type = types[c];
       unsigned w;
-      if ((type & ~0x1000u) == 0x900) w = 2;      
-      else if (type & 0x800) w = r;              
-      else w = ((type & 0xff) <= 2) ? 2 : 4;      
+      if ((type & ~0x1000u) == 0x900) w = 2;
+      else if (type & 0x800) w = r;
+      else w = ((type & 0xff) <= 2) ? 2 : 4;
       t.Widths[c] = w;
       rowSize += w;
     }
@@ -1267,7 +1273,7 @@ struct CMsiStrings
   }
 };
 
-static UString MsiLongName(const UString& s)
+static UString MsiLongName(const UString &s)
 {
   UString res = s;
   int pos = res.Find(L':');
@@ -1285,9 +1291,9 @@ struct CMsiKey
   UString Path;
 };
 
-static int CompareMsiKeys(const unsigned* a, const unsigned* b, void* param)
+static int CompareMsiKeys(const unsigned *a, const unsigned *b, void *param)
 {
-  const CObjectVector<CMsiKey>& keys = *(const CObjectVector<CMsiKey> *)param;
+  const CObjectVector<CMsiKey> &keys = *(const CObjectVector<CMsiKey> *)param;
   return MyStringCompare(keys[*a].Key, keys[*b].Key);
 }
 
@@ -1296,13 +1302,13 @@ class CCabCallback Z7_final :
   public CMyUnknownImp
 {
   Z7_COM_UNKNOWN_IMP_1(IArchiveExtractCallback)
-    Z7_IFACE_COM7_IMP(IProgress)
-    Z7_IFACE_COM7_IMP(IArchiveExtractCallback)
+  Z7_IFACE_COM7_IMP(IProgress)
+  Z7_IFACE_COM7_IMP(IArchiveExtractCallback)
 
-    bool _skip;
+  bool _skip;
 public:
   CMyComPtr<IArchiveExtractCallback> Callback;
-  CRecordVector<UInt32> CabIndices; 
+  CRecordVector<UInt32> CabIndices;
   CRecordVector<UInt32> OurIndices;
   UInt64 Base;
 
@@ -1314,13 +1320,13 @@ Z7_COM7F_IMF(CCabCallback::SetTotal(UInt64))
   return S_OK;
 }
 
-Z7_COM7F_IMF(CCabCallback::SetCompleted(const UInt64* value))
+Z7_COM7F_IMF(CCabCallback::SetCompleted(const UInt64 *value))
 {
   const UInt64 v = Base + (value ? *value : 0);
   return Callback->SetCompleted(&v);
 }
 
-Z7_COM7F_IMF(CCabCallback::GetStream(UInt32 index, ISequentialOutStream** outStream, Int32 askMode))
+Z7_COM7F_IMF(CCabCallback::GetStream(UInt32 index, ISequentialOutStream **outStream, Int32 askMode))
 {
   *outStream = NULL;
   unsigned left = 0, right = CabIndices.Size();
@@ -1348,29 +1354,32 @@ Z7_COM7F_IMF(CCabCallback::SetOperationResult(Int32 opRes))
   return _skip ? S_OK : Callback->SetOperationResult(opRes);
 }
 
-
+// **************** NanaZip Modification End ****************
 Z7_CLASS_IMP_CHandler_IInArchive_1(
   IInArchiveGetStream
 )
-CMyComPtr<IInStream> _stream;
-CDatabase _db;
-CObjectVector<CMsiFile> _files;
+  CMyComPtr<IInStream> _stream;
+  CDatabase _db;
+// **************** NanaZip Modification Start ****************
+  CObjectVector<CMsiFile> _files;
 
-HRESULT GetRawStream(UInt32 index, ISequentialInStream** stream);
-int FindRootStream(const UString& name) const;
-HRESULT ReadMsiStream(const char* name, CByteBuffer& buf);
-HRESULT LoadMsiFiles();
-HRESULT ExtractFiles(const UInt32* indices, UInt32 numItems,
-  Int32 testMode, IArchiveExtractCallback* extractCallback);
+  HRESULT GetRawStream(UInt32 index, ISequentialInStream **stream);
+  int FindRootStream(const UString &name) const;
+  HRESULT ReadMsiStream(const char *name, CByteBuffer &buf);
+  HRESULT LoadMsiFiles();
+  HRESULT ExtractFiles(const UInt32 *indices, UInt32 numItems,
+      Int32 testMode, IArchiveExtractCallback *extractCallback);
+// **************** NanaZip Modification End ****************
 };
 
-int CHandler::FindRootStream(const UString& name) const
+// **************** NanaZip Modification Start ****************
+int CHandler::FindRootStream(const UString &name) const
 {
   UString s;
   FOR_VECTOR(i, _db.Refs)
   {
-    const CRef& ref = _db.Refs[i];
-    const CItem& item = _db.Items[ref.Did];
+    const CRef &ref = _db.Refs[i];
+    const CItem &item = _db.Items[ref.Did];
     if (ref.Parent != k_Ref_Parent_Root || item.IsDir())
       continue;
     MsiName_To_FileName(item.Name, s);
@@ -1380,7 +1389,7 @@ int CHandler::FindRootStream(const UString& name) const
   return -1;
 }
 
-HRESULT CHandler::ReadMsiStream(const char* name, CByteBuffer& buf)
+HRESULT CHandler::ReadMsiStream(const char *name, CByteBuffer &buf)
 {
   const int index = FindRootStream(UString(name));
   if (index < 0)
@@ -1390,8 +1399,8 @@ HRESULT CHandler::ReadMsiStream(const char* name, CByteBuffer& buf)
     return S_FALSE;
   CMyComPtr<ISequentialInStream> stream;
   RINOK(GetRawStream((UInt32)index, &stream))
-    if (!stream)
-      return S_FALSE;
+  if (!stream)
+    return S_FALSE;
   buf.Alloc((size_t)size);
   return ReadStream_FALSE(stream, buf, (size_t)size);
 }
@@ -1401,19 +1410,19 @@ HRESULT CHandler::LoadMsiFiles()
   CByteBuffer pool, data, columns;
   CMsiTable files, comps, dirs, media;
   RINOK(ReadMsiStream("!_StringPool", pool))
-    RINOK(ReadMsiStream("!_StringData", data))
-    RINOK(ReadMsiStream("!_Columns", columns))
-    RINOK(ReadMsiStream("!File", files.Data))
-    RINOK(ReadMsiStream("!Component", comps.Data))
-    RINOK(ReadMsiStream("!Directory", dirs.Data))
-    RINOK(ReadMsiStream("!Media", media.Data))
+  RINOK(ReadMsiStream("!_StringData", data))
+  RINOK(ReadMsiStream("!_Columns", columns))
+  RINOK(ReadMsiStream("!File", files.Data))
+  RINOK(ReadMsiStream("!Component", comps.Data))
+  RINOK(ReadMsiStream("!Directory", dirs.Data))
+  RINOK(ReadMsiStream("!Media", media.Data))
 
-    CMsiStrings st;
+  CMsiStrings st;
   if (!st.Load(pool, data)
-    || !st.InitTable(columns, "File", files) || files.NumCols < 3
-    || !st.InitTable(columns, "Component", comps) || comps.NumCols < 3
-    || !st.InitTable(columns, "Directory", dirs) || dirs.NumCols < 3
-    || !st.InitTable(columns, "Media", media) || media.NumCols < 4)
+      || !st.InitTable(columns, "File", files) || files.NumCols < 3
+      || !st.InitTable(columns, "Component", comps) || comps.NumCols < 3
+      || !st.InitTable(columns, "Directory", dirs) || dirs.NumCols < 3
+      || !st.InitTable(columns, "Media", media) || media.NumCols < 4)
     return S_FALSE;
 
   const unsigned numStrings = st.Strings.Size();
@@ -1440,7 +1449,7 @@ HRESULT CHandler::LoadMsiFiles()
     const UInt32 name = files.Get(i, 2);
     if (key >= numStrings || comp >= numStrings || name >= numStrings)
       return S_FALSE;
-    CMsiKey& k = keys.AddNew();
+    CMsiKey &k = keys.AddNew();
     k.Key = st.Strings[key];
     k.Path = MsiLongName(st.Strings[name]);
 
@@ -1453,7 +1462,7 @@ HRESULT CHandler::LoadMsiFiles()
       const UInt32 parent = dirs.Get(row, 1);
       const UInt32 def = dirs.Get(row, 2);
       if (parent == 0 || parent == dir || def >= numStrings)
-        break; 
+        break;
       const UString s = MsiLongName(st.Strings[def]);
       if (!s.IsEmpty() && !s.IsEqualTo("."))
       {
@@ -1466,7 +1475,7 @@ HRESULT CHandler::LoadMsiFiles()
     }
     sorted.Add(i);
   }
-  sorted.Sort(CompareMsiKeys, (void*)&keys);
+  sorted.Sort(CompareMsiKeys, (void *)&keys);
 
   for (unsigned m = 0; m < media.NumRows; m++)
   {
@@ -1475,7 +1484,7 @@ HRESULT CHandler::LoadMsiFiles()
       continue;
     UString cabName = st.Strings[id];
     if (cabName.IsEmpty() || cabName[0] != L'#')
-      continue; 
+      continue;
     cabName.DeleteFrontal(1);
     const int ref = FindRootStream(cabName);
     if (ref < 0)
@@ -1483,8 +1492,8 @@ HRESULT CHandler::LoadMsiFiles()
 
     CMyComPtr<ISequentialInStream> seqStream;
     RINOK(GetRawStream((UInt32)ref, &seqStream))
-      if (!seqStream)
-        continue;
+    if (!seqStream)
+      continue;
     CMyComPtr<IInStream> inStream;
     seqStream.QueryInterface(IID_IInStream, &inStream);
     if (!inStream)
@@ -1494,44 +1503,44 @@ HRESULT CHandler::LoadMsiFiles()
       continue;
     UInt32 num = 0;
     RINOK(cab->GetNumberOfItems(&num))
-      for (UInt32 i = 0; i < num; i++)
+    for (UInt32 i = 0; i < num; i++)
+    {
+      NWindows::NCOM::CPropVariant path, size, mtime;
+      RINOK(cab->GetProperty(i, kpidPath, &path))
+      RINOK(cab->GetProperty(i, kpidSize, &size))
+      RINOK(cab->GetProperty(i, kpidMTime, &mtime))
+      if (path.vt != VT_BSTR)
+        continue;
+      unsigned left = 0, right = sorted.Size();
+      while (left < right)
       {
-        NWindows::NCOM::CPropVariant path, size, mtime;
-        RINOK(cab->GetProperty(i, kpidPath, &path))
-          RINOK(cab->GetProperty(i, kpidSize, &size))
-          RINOK(cab->GetProperty(i, kpidMTime, &mtime))
-          if (path.vt != VT_BSTR)
-            continue;
-        unsigned left = 0, right = sorted.Size();
-        while (left < right)
+        const unsigned mid = (left + right) / 2;
+        const int comp = MyStringCompare(keys[sorted[mid]].Key, path.bstrVal);
+        if (comp == 0)
         {
-          const unsigned mid = (left + right) / 2;
-          const int comp = MyStringCompare(keys[sorted[mid]].Key, path.bstrVal);
-          if (comp == 0)
-          {
-            CMsiFile& f = _files.AddNew();
-            f.Path = keys[sorted[mid]].Path;
-            f.Size = (size.vt == VT_UI8) ? size.uhVal.QuadPart :
+          CMsiFile &f = _files.AddNew();
+          f.Path = keys[sorted[mid]].Path;
+          f.Size = (size.vt == VT_UI8) ? size.uhVal.QuadPart :
               (size.vt == VT_UI4) ? size.ulVal : 0;
-            f.MTime.dwLowDateTime = f.MTime.dwHighDateTime = 0;
-            if (mtime.vt == VT_FILETIME)
-              f.MTime = mtime.filetime;
-            f.CabRef = (UInt32)ref;
-            f.CabIndex = i;
-            break;
-          }
-          if (comp < 0)
-            left = mid + 1;
-          else
-            right = mid;
+          f.MTime.dwLowDateTime = f.MTime.dwHighDateTime = 0;
+          if (mtime.vt == VT_FILETIME)
+            f.MTime = mtime.filetime;
+          f.CabRef = (UInt32)ref;
+          f.CabIndex = i;
+          break;
         }
+        if (comp < 0)
+          left = mid + 1;
+        else
+          right = mid;
       }
+    }
   }
   return S_OK;
 }
 
-HRESULT CHandler::ExtractFiles(const UInt32* indices, UInt32 numItems,
-  Int32 testMode, IArchiveExtractCallback* extractCallback)
+HRESULT CHandler::ExtractFiles(const UInt32 *indices, UInt32 numItems,
+    Int32 testMode, IArchiveExtractCallback *extractCallback)
 {
   const bool allFilesMode = (numItems == (UInt32)(Int32)-1);
   if (allFilesMode)
@@ -1542,18 +1551,18 @@ HRESULT CHandler::ExtractFiles(const UInt32* indices, UInt32 numItems,
     total += _files[allFilesMode ? i : indices[i]].Size;
   RINOK(extractCallback->SetTotal(total))
 
-    UInt64 done = 0;
+  UInt64 done = 0;
   for (i = 0; i < numItems;)
   {
     const UInt32 cabRef = _files[allFilesMode ? i : indices[i]].CabRef;
-    CCabCallback* spec = new CCabCallback;
+    CCabCallback *spec = new CCabCallback;
     CMyComPtr<IArchiveExtractCallback> callback = spec;
     spec->Callback = extractCallback;
     spec->Base = done;
     for (; i < numItems; i++)
     {
       const UInt32 index = allFilesMode ? i : indices[i];
-      const CMsiFile& f = _files[index];
+      const CMsiFile &f = _files[index];
       if (f.CabRef != cabRef)
         break;
       spec->CabIndices.Add(f.CabIndex);
@@ -1562,8 +1571,8 @@ HRESULT CHandler::ExtractFiles(const UInt32* indices, UInt32 numItems,
     }
     CMyComPtr<ISequentialInStream> seqStream;
     RINOK(GetRawStream(cabRef, &seqStream))
-      if (!seqStream)
-        return E_FAIL;
+    if (!seqStream)
+      return E_FAIL;
     CMyComPtr<IInStream> inStream;
     seqStream.QueryInterface(IID_IInStream, &inStream);
     CMyComPtr<IInArchive> cab = new NCab::CHandler;
@@ -1574,6 +1583,7 @@ HRESULT CHandler::ExtractFiles(const UInt32* indices, UInt32 numItems,
   return S_OK;
 }
 
+// **************** NanaZip Modification End ****************
 static const Byte kProps[] =
 {
   kpidPath,
@@ -1605,7 +1615,10 @@ Z7_COM7F_IMF(CHandler::GetArchiveProperty(PROPID propID, PROPVARIANT *value))
     case kpidPhySize: prop = _db.PhySize; break;
     case kpidClusterSize: prop = (UInt32)1 << _db.SectorSizeBits; break;
     // case kpidSectorSize: prop = (UInt32)1 << _db.MiniSectorSizeBits; break;
+    // **************** NanaZip Modification Start ****************
+//     case kpidMainSubfile: if (_db.MainSubfile >= 0) prop = (UInt32)_db.MainSubfile; break;
     case kpidMainSubfile: if (_db.MainSubfile >= 0 && _files.IsEmpty()) prop = (UInt32)_db.MainSubfile; break;
+    // **************** NanaZip Modification End ****************
     // case kpidFreeSpace: prop = _db.FreeSize; break;
     case kpidIsNotArcType: if (_db.IsNotArcType()) prop = true; break;
     case kpidErrorFlags:
@@ -1638,21 +1651,23 @@ Z7_COM7F_IMF(CHandler::GetArchiveProperty(PROPID propID, PROPVARIANT *value))
 Z7_COM7F_IMF(CHandler::GetProperty(UInt32 index, PROPID propID, PROPVARIANT *value))
 {
   COM_TRY_BEGIN
-    NWindows::NCOM::CPropVariant prop;
+  NWindows::NCOM::CPropVariant prop;
+  // **************** NanaZip Modification Start ****************
   if (!_files.IsEmpty())
   {
-    const CMsiFile& f = _files[index];
+    const CMsiFile &f = _files[index];
     switch (propID)
     {
-    case kpidPath: prop = f.Path; break;
-    case kpidIsDir: prop = false; break;
-    case kpidSize: prop = f.Size; break;
-    case kpidMTime: if (f.MTime.dwHighDateTime != 0) prop = f.MTime; break;
+      case kpidPath: prop = f.Path; break;
+      case kpidIsDir: prop = false; break;
+      case kpidSize: prop = f.Size; break;
+      case kpidMTime: if (f.MTime.dwHighDateTime != 0) prop = f.MTime; break;
     }
     prop.Detach(value);
     return S_OK;
   }
-  const CRef& ref = _db.Refs[index];
+  // **************** NanaZip Modification End ****************
+  const CRef &ref = _db.Refs[index];
   const CItem &item = _db.Items[ref.Did];
     
   switch (propID)
@@ -1680,17 +1695,19 @@ Z7_COM7F_IMF(CHandler::Open(IInStream *inStream,
   // try
   {
     RINOK(_db.Open(inStream))
-      _stream = inStream;
+    _stream = inStream;
+    // **************** NanaZip Modification Start ****************
     if (_db.Type == k_Type_Msi)
     {
       const HRESULT res = LoadMsiFiles();
       if (res != S_OK)
       {
-        _files.Clear(); 
+        _files.Clear();
         if (res != S_FALSE)
           return res;
       }
     }
+    // **************** NanaZip Modification End ****************
   }
   // catch(...) { return S_FALSE; }
   return S_OK;
@@ -1699,7 +1716,9 @@ Z7_COM7F_IMF(CHandler::Open(IInStream *inStream,
 
 Z7_COM7F_IMF(CHandler::Close())
 {
+  // **************** NanaZip Modification Start ****************
   _files.Clear();
+  // **************** NanaZip Modification End ****************
   _db.Clear();
   _stream.Release();
   return S_OK;
@@ -1709,8 +1728,10 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
     Int32 testMode, IArchiveExtractCallback *extractCallback))
 {
   COM_TRY_BEGIN
-    if (!_files.IsEmpty())
-      return ExtractFiles(indices, numItems, testMode, extractCallback);
+  // **************** NanaZip Modification Start ****************
+  if (!_files.IsEmpty())
+    return ExtractFiles(indices, numItems, testMode, extractCallback);
+  // **************** NanaZip Modification End ****************
   const bool allFilesMode = (numItems == (UInt32)(Int32)-1);
   if (allFilesMode)
     numItems = _db.Refs.Size();
@@ -1767,7 +1788,10 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
       RINOK(extractCallback->PrepareOperation(askMode))
       res = NExtract::NOperationResult::kDataError;
       CMyComPtr<ISequentialInStream> inStream;
+      // **************** NanaZip Modification Start ****************
+//       const HRESULT hres = GetStream(index, &inStream);
       const HRESULT hres = GetRawStream(index, &inStream);
+      // **************** NanaZip Modification End ****************
       if (hres == S_FALSE)
         res = NExtract::NOperationResult::kDataError;
       /*
@@ -1793,11 +1817,16 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
 
 Z7_COM7F_IMF(CHandler::GetNumberOfItems(UInt32 *numItems))
 {
+  // **************** NanaZip Modification Start ****************
+//   *numItems = _db.Refs.Size();
   *numItems = _files.IsEmpty() ? _db.Refs.Size() : _files.Size();
+  // **************** NanaZip Modification End ****************
   return S_OK;
 }
 
-Z7_COM7F_IMF(CHandler::GetStream(UInt32 index, ISequentialInStream** stream))
+// **************** NanaZip Modification Start ****************
+// Z7_COM7F_IMF(CHandler::GetStream(UInt32 index, ISequentialInStream **stream))
+Z7_COM7F_IMF(CHandler::GetStream(UInt32 index, ISequentialInStream **stream))
 {
   *stream = NULL;
   if (!_files.IsEmpty())
@@ -1805,7 +1834,8 @@ Z7_COM7F_IMF(CHandler::GetStream(UInt32 index, ISequentialInStream** stream))
   return GetRawStream(index, stream);
 }
 
-HRESULT CHandler::GetRawStream(UInt32 index, ISequentialInStream** stream)
+HRESULT CHandler::GetRawStream(UInt32 index, ISequentialInStream **stream)
+// **************** NanaZip Modification End ****************
 {
   COM_TRY_BEGIN
   *stream = NULL;
