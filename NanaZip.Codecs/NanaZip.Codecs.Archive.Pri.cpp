@@ -15,10 +15,8 @@
 
 #include <Mile.Mobility.Utilities.FixedInteger.h>
 
-#include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,6 +24,8 @@
 namespace
 {
     const std::uint32_t g_BufferSize = 1U << 16;
+    const BYTE g_Utf8Bom[] = { 0xEF, 0xBB, 0xBF };
+    const BYTE g_Utf16Bom[] = { 0xFF, 0xFE };
     // Limit temporary table storage and the expanded path list separately.
     const std::size_t g_MaximumTableSize = 128U << 20;
     const std::size_t g_MaximumNameLength = 64U << 20;
@@ -42,15 +42,32 @@ namespace
         "mrm_test",
     };
 
-    const LPCWSTR g_ValueTypes[] =
+    enum PriValueType : std::uint32_t
     {
-        L"Utf16String",
-        L"Utf16Path",
-        L"EmbeddedData",
-        L"AsciiString",
-        L"Utf8String",
-        L"AsciiPath",
-        L"Utf8Path",
+        PriUtf16String = 0,
+        PriUtf16Path = 1,
+        PriEmbeddedData = 2,
+        PriAsciiString = 3,
+        PriUtf8String = 4,
+        PriAsciiPath = 5,
+        PriUtf8Path = 6
+    };
+
+    // QualifierIndex order. A language tag needs no prefix.
+    const LPCWSTR g_QualifierPrefixes[] =
+    {
+        L"",
+        L"contrast-",
+        L"scale-",
+        L"region-",
+        L"targetsize-",
+        L"layoutdir-",
+        L"theme-",
+        L"altform-",
+        L"dxfl-",
+        L"config-",
+        L"devicefamily-",
+        L"custom-",
     };
 
     struct PriBuffer
@@ -59,20 +76,14 @@ namespace
         std::size_t Size;
     };
 
-    struct PriRange
-    {
-        std::uint64_t Offset;
-        std::uint32_t Size;
-        bool Referenced = false;
-    };
-
     struct PriSection
     {
         std::uint64_t Offset = 0;
         std::uint32_t Size = 0;
-        std::wstring Type;
-        std::vector<PriRange> Values;
+        std::vector<NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE> Values;
+        std::wstring MapName;
         std::vector<std::wstring> Names;
+        std::vector<std::wstring> QualifierSets;
         std::vector<MRMFILE_DECISION> Decisions;
         std::vector<std::uint16_t> References;
     };
@@ -107,9 +118,31 @@ namespace
     struct PriItem
     {
         std::wstring Path;
-        std::uint64_t Size = 0;
-        std::uint64_t Offset = 0;
+        NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE Block = {};
+        std::uint32_t Type = PriEmbeddedData;
+        std::uint32_t PackSize = 0;
     };
+
+    PriBuffer GetItemBom(PriItem const& Item)
+    {
+        PriBuffer Bom = {};
+        if (Item.Type == PriUtf16String)
+        {
+            Bom.Data = g_Utf16Bom;
+            Bom.Size = sizeof(g_Utf16Bom);
+        }
+        else if (Item.Type == PriUtf8String)
+        {
+            Bom.Data = g_Utf8Bom;
+            Bom.Size = sizeof(g_Utf8Bom);
+        }
+        return Bom;
+    }
+
+    std::uint64_t GetItemSize(PriItem const& Item)
+    {
+        return Item.Block.Size + ::GetItemBom(Item).Size;
+    }
 }
 
 namespace NanaZip::Codecs::Archive
@@ -121,10 +154,10 @@ namespace NanaZip::Codecs::Archive
         IInStream* m_FileStream = nullptr;
         bool m_IsInitialized = false;
         std::uint64_t m_PhysicalSize = 0;
-        LPCWSTR m_Characteristics = nullptr;
         std::size_t m_NameLength = 0;
         std::vector<PriItem> m_Items;
-        std::mutex m_Lock;
+        std::string m_FileList;
+        std::uint32_t m_FileListIndex = UINT32_MAX;
 
     private:
 
@@ -163,7 +196,6 @@ namespace NanaZip::Codecs::Archive
                 return S_FALSE;
             }
 
-            std::lock_guard<std::mutex> Guard(this->m_Lock);
             HRESULT hr = this->m_FileStream->Seek(
                 static_cast<INT64>(Offset),
                 STREAM_SEEK_SET,
@@ -211,33 +243,10 @@ namespace NanaZip::Codecs::Archive
                 {
                     break;
                 }
-                if (Byte < 32 || Byte > 126 || ::wcschr(L"<>:\"/\\|?*", Byte))
-                {
-                    Byte = '_';
-                }
-                Name += static_cast<wchar_t>(Byte);
+                Name += Byte;
             }
-            Name.erase(Name.find_last_not_of(L" .") + 1);
+            Name.erase(Name.find_last_not_of(L' ') + 1);
             return Name;
-        }
-
-        bool AddItem(
-            std::wstring const& Path,
-            _In_ std::uint64_t Offset,
-            _In_ std::uint32_t Size)
-        {
-            if (this->m_Items.size() >= g_MaximumItems ||
-                Path.size() > g_MaximumNameLength - this->m_NameLength)
-            {
-                return false;
-            }
-            this->m_NameLength += Path.size();
-            PriItem Item;
-            Item.Path = Path;
-            Item.Offset = Offset;
-            Item.Size = Size;
-            this->m_Items.push_back(std::move(Item));
-            return true;
         }
 
         HRESULT ReadDataItems(PriSection& Section)
@@ -266,7 +275,8 @@ namespace NanaZip::Codecs::Archive
             std::size_t Size = Small * sizeof(DEFFILE_DATA_ITEM_SMALL) +
                 Large * sizeof(DEFFILE_DATA_ITEM_LARGE);
             if (Small + Large > g_MaximumItems ||
-                sizeof(Header) + Size + DataSize > Section.Size)
+                Size > Section.Size - sizeof(Header) ||
+                DataSize > Section.Size - sizeof(Header) - Size)
             {
                 return S_FALSE;
             }
@@ -283,10 +293,11 @@ namespace NanaZip::Codecs::Archive
             {
                 return hr;
             }
+            Section.Values.reserve(Small + Large);
             const std::uint8_t* Entry = Table.data();
             for (std::uint32_t Index = 0; Index < Small + Large; ++Index)
             {
-                PriRange Range = {};
+                NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE Range = {};
                 if (Index < Small)
                 {
                     Range.Offset = this->ReadUInt16(Entry);
@@ -323,34 +334,43 @@ namespace NanaZip::Codecs::Archive
             }
             std::memcpy(&Header, Data, sizeof(Header));
             std::uint32_t Count = this->ReadUInt16(&Header.numDecisions);
-            std::uint32_t Sets = this->ReadUInt16(&Header.numQualifierSets);
+            std::uint32_t SetCount = this->ReadUInt16(&Header.numQualifierSets);
+            std::uint32_t QualifierCount = this->ReadUInt16(
+                &Header.numQualifiers);
+            std::uint32_t BaseCount = this->ReadUInt16(
+                &Header.numBaseQualifiers);
             std::uint32_t References = this->ReadUInt16(&Header.numReferences);
+            std::uint32_t Characters = this->ReadUInt16(&Header.cchLiterals);
             const std::uint8_t* Decisions = this->ReadArray(
                 Buffer,
                 Count,
                 sizeof(MRMFILE_DECISION));
-            if (!Decisions ||
-                !this->ReadArray(Buffer, Sets, sizeof(MRMFILE_QUALIFIER_SET)) ||
-                !this->ReadArray(
-                    Buffer,
-                    this->ReadUInt16(&Header.numQualifiers),
-                    sizeof(MRMFILE_QUALIFIER)) ||
-                !this->ReadArray(
-                    Buffer,
-                    this->ReadUInt16(&Header.numBaseQualifiers),
-                    sizeof(MRMFILE_BASE_QUALIFIER)))
-            {
-                return false;
-            }
+            const std::uint8_t* Sets = this->ReadArray(
+                Buffer,
+                SetCount,
+                sizeof(MRMFILE_QUALIFIER_SET));
+            const std::uint8_t* Qualifiers = this->ReadArray(
+                Buffer,
+                QualifierCount,
+                sizeof(MRMFILE_QUALIFIER));
+            const std::uint8_t* Bases = this->ReadArray(
+                Buffer,
+                BaseCount,
+                sizeof(MRMFILE_BASE_QUALIFIER));
             const std::uint8_t* Refs = this->ReadArray(
                 Buffer,
                 References,
                 sizeof(std::uint16_t));
-            if (!Refs ||
-                !this->ReadArray(
-                    Buffer,
-                    this->ReadUInt16(&Header.cchLiterals),
-                    sizeof(std::uint16_t)))
+            const std::uint8_t* Literals = this->ReadArray(
+                Buffer,
+                Characters,
+                sizeof(wchar_t));
+            if (!Decisions ||
+                !Sets ||
+                !Qualifiers ||
+                !Bases ||
+                !Refs ||
+                !Literals)
             {
                 return false;
             }
@@ -359,6 +379,84 @@ namespace NanaZip::Codecs::Archive
             {
                 Reference = this->ReadUInt16(Refs);
                 Refs += sizeof(Reference);
+            }
+
+            Section.QualifierSets.resize(SetCount);
+            for (std::wstring& Name : Section.QualifierSets)
+            {
+                std::uint32_t First = this->ReadUInt16(Sets);
+                std::uint32_t End = First + this->ReadUInt16(
+                    Sets + offsetof(MRMFILE_QUALIFIER_SET, numQualifierRefs));
+                Sets += sizeof(MRMFILE_QUALIFIER_SET);
+                if (End > References)
+                {
+                    return false;
+                }
+                for (std::uint32_t I = First; I < End; ++I)
+                {
+                    std::uint32_t Index = Section.References[I];
+                    if (Index >= QualifierCount)
+                    {
+                        return false;
+                    }
+                    std::uint32_t Base = this->ReadUInt16(
+                        Qualifiers + Index * sizeof(MRMFILE_QUALIFIER));
+                    if (Base >= BaseCount)
+                    {
+                        return false;
+                    }
+                    MRMFILE_BASE_QUALIFIER Entry = {};
+                    std::memcpy(
+                        &Entry,
+                        Bases + Base * sizeof(Entry),
+                        sizeof(Entry));
+                    std::uint32_t Kind = this->ReadUInt16(
+                        &Entry.attribute.s.index);
+                    std::uint32_t Position = this->ReadUInt32(
+                        &Entry.valueOffset);
+                    if (!Name.empty())
+                    {
+                        Name += L'_';
+                    }
+                    Name += Kind < ARRAYSIZE(g_QualifierPrefixes)
+                        ? g_QualifierPrefixes[Kind]
+                        : Mile::FormatWideString(L"#%u-", Kind);
+                    bool Language = !Kind;
+                    while (Position < Characters)
+                    {
+                        wchar_t Ch = this->ReadUInt16(
+                            Literals + Position * sizeof(wchar_t));
+                        if (!Ch)
+                        {
+                            break;
+                        }
+                        if (Ch == L'-')
+                        {
+                            Language = false;
+                        }
+                        if (Language && Ch >= L'A' && Ch <= L'Z')
+                        {
+                            Ch += L'a' - L'A';
+                        }
+                        if (Ch < L' ' || ::wcschr(L"<>:\"/\\|?*", Ch))
+                        {
+                            Ch = L'_';
+                        }
+                        Name += Ch;
+                        ++Position;
+                    }
+                    if (Position >= Characters ||
+                        Name.size() > g_MaximumNameLength - this->m_NameLength)
+                    {
+                        return false;
+                    }
+                }
+                if (!Name.empty() &&
+                    (Name.back() == L'.' || Name.back() == L' '))
+                {
+                    Name.back() = L'_';
+                }
+                this->m_NameLength += Name.size();
             }
             Section.Decisions.resize(Count);
             for (MRMFILE_DECISION& Decision : Section.Decisions)
@@ -378,7 +476,7 @@ namespace NanaZip::Codecs::Archive
                     Index < End;
                     ++Index)
                 {
-                    if (Section.References[Index] >= Sets)
+                    if (Section.References[Index] >= SetCount)
                     {
                         return false;
                     }
@@ -389,9 +487,9 @@ namespace NanaZip::Codecs::Archive
 
         bool ReadSchema(
             PriBuffer& Buffer,
-            PriSection& Section)
+            PriSection& Section,
+            _In_ bool Extended)
         {
-            bool Extended = Section.Type == L"[mrm_hschemaex]";
             MRMFILE_HSCHEMA_HEADER_EX Schema = {};
             std::size_t Size = Extended ? sizeof(Schema) :
                 sizeof(MRMFILE_HSCHEMA_HEADER);
@@ -402,8 +500,26 @@ namespace NanaZip::Codecs::Archive
             std::memcpy(&Schema, Buffer.Data, Size);
             Size += this->ReadUInt16(&Schema.numVersions) *
                 sizeof(MRMFILE_HSCHEMA_VERSION_INFO);
-            Size += (this->ReadUInt16(&Schema.cchUniqueId) +
-                this->ReadUInt16(&Schema.cchSimpleId)) * sizeof(wchar_t);
+            Size += this->ReadUInt16(&Schema.cchUniqueId) * sizeof(wchar_t);
+            std::uint32_t MapLength = this->ReadUInt16(&Schema.cchSimpleId);
+            if (Size + MapLength * sizeof(wchar_t) > Buffer.Size)
+            {
+                return false;
+            }
+            for (std::uint32_t I = 0; I < MapLength; ++I)
+            {
+                wchar_t Ch = this->ReadUInt16(Buffer.Data + Size);
+                Size += sizeof(wchar_t);
+                if (Ch)
+                {
+                    if (Ch < L' ' || ::wcschr(L"<>:\"/\\|?*", Ch))
+                    {
+                        Ch = L'_';
+                    }
+                    Section.MapName += Ch;
+                }
+            }
+            Section.MapName.erase(Section.MapName.find_last_not_of(L" .") + 1);
             Size = (Size + 3) & ~3ULL;
             if (!this->ReadArray(Buffer, Size))
             {
@@ -582,16 +698,104 @@ namespace NanaZip::Codecs::Archive
             return true;
         }
 
-        bool ReadMap(
+        HRESULT TrimStringTerminator(
+            PriItem& Item,
+            _In_opt_ const std::uint8_t* Data)
+        {
+            bool Wide = Item.Type == PriUtf16String;
+            std::size_t Width = Wide ? sizeof(wchar_t) : sizeof(char);
+            if (!Item.PackSize || Item.PackSize % Width)
+            {
+                return S_OK;
+            }
+
+            std::size_t LastOffset = Item.PackSize - Width;
+            std::uint8_t Buffer[sizeof(wchar_t)];
+            if (Data)
+            {
+                Data += LastOffset;
+            }
+            else
+            {
+                HRESULT hr = this->ReadFileStream(
+                    Item.Block.Offset + LastOffset,
+                    Buffer,
+                    Width);
+                if (S_OK != hr)
+                {
+                    return hr;
+                }
+                Data = Buffer;
+            }
+            std::uint16_t Last = Wide
+                ? this->ReadUInt16(Data) : this->ReadUInt8(Data);
+            if (!Last)
+            {
+                Item.Block.Size = LastOffset;
+            }
+            return S_OK;
+        }
+
+        bool AppendFilePath(
+            _In_ std::uint32_t Type,
+            _In_ const std::uint8_t* Data,
+            _In_ std::size_t Size)
+        {
+            const char* Path = reinterpret_cast<const char*>(Data);
+            std::size_t Length = Size;
+            std::string Utf8;
+            if (Type == PriUtf16Path)
+            {
+                if (Size % sizeof(wchar_t))
+                {
+                    return false;
+                }
+                std::wstring Wide(Size / sizeof(wchar_t), L'\0');
+                for (wchar_t& Ch : Wide)
+                {
+                    Ch = this->ReadUInt16(Data);
+                    Data += sizeof(wchar_t);
+                }
+                Utf8 = Mile::ToString(CP_UTF8, Wide);
+                Path = Utf8.data();
+                Length = Utf8.size();
+            }
+            if (Length && !Path[Length - 1])
+            {
+                --Length;
+            }
+            if (!Length)
+            {
+                return false;
+            }
+            for (std::size_t I = 0; I < Length; ++I)
+            {
+                std::uint8_t Ch = this->ReadUInt8(Path + I);
+                if (!Ch ||
+                    Ch == '\r' ||
+                    Ch == '\n' ||
+                    (Type == PriAsciiPath && Ch > 0x7F))
+                {
+                    return false;
+                }
+            }
+            this->m_FileList.append(Path, Length);
+            this->m_FileList += "\r\n";
+            return true;
+        }
+
+        HRESULT ReadMap(
             PriBuffer& Buffer,
             _In_ std::uint32_t Index,
-            std::vector<PriSection>& Sections)
+            std::vector<PriSection> const& Sections,
+            _In_ bool MultipleMaps,
+            std::size_t& CandidateCount)
         {
             const std::uint8_t* Start = Buffer.Data;
             MRMFILE_RESOURCE_MAP_HEADER Header = {};
             if (!this->ReadArray(Buffer, sizeof(Header)))
             {
-                return false;
+                return S_FALSE;
             }
             std::memcpy(&Header, Start, sizeof(Header));
             std::uint32_t SchemaSize = this->ReadUInt16(&Header.cbSchemaRef);
@@ -609,11 +813,11 @@ namespace NanaZip::Codecs::Archive
             if (ValueCount > g_MaximumItems ||
                 !this->ReadArray(Buffer, EnvironmentSize))
             {
-                return false;
+                return S_FALSE;
             }
             // Language packs can keep an empty schema section and only
             // supply a reference. Preserve the local values by resource ID.
-            const std::vector<std::wstring>* Names = nullptr;
+            const PriSection* Schema = nullptr;
             std::size_t NameCount = 0;
             if (SchemaSize)
             {
@@ -621,26 +825,26 @@ namespace NanaZip::Codecs::Archive
                 const std::uint8_t* Data = this->ReadArray(Buffer, SchemaSize);
                 if (!Data || SchemaSize < sizeof(Reference))
                 {
-                    return false;
+                    return S_FALSE;
                 }
                 std::memcpy(&Reference, Data, sizeof(Reference));
                 if (this->ReadUInt16(&Reference.cchUniqueId) >
                     (SchemaSize - sizeof(Reference)) / sizeof(wchar_t))
                 {
-                    return false;
+                    return S_FALSE;
                 }
                 NameCount = this->ReadUInt32(&Reference.version.numItems);
             }
             else
             {
-                std::size_t Schema = static_cast<std::size_t>(
+                std::size_t Section = static_cast<std::size_t>(
                     this->ReadInt16(&Header.schemaSectionIndex));
-                if (Schema >= Sections.size())
+                if (Section >= Sections.size())
                 {
-                    return false;
+                    return S_FALSE;
                 }
-                Names = &Sections[Schema].Names;
-                NameCount = Names->size();
+                Schema = &Sections[Section];
+                NameCount = Schema->Names.size();
             }
             const std::uint8_t* Types = this->ReadArray(
                 Buffer,
@@ -660,7 +864,7 @@ namespace NanaZip::Codecs::Archive
                 sizeof(MRMFILE_MAP_ITEM));
             if (!Types || !Dir || !Ranges || !Items)
             {
-                return false;
+                return S_FALSE;
             }
             std::size_t NumDirs = DirCount;
             std::size_t NumRanges = RangeCount;
@@ -676,7 +880,7 @@ namespace NanaZip::Codecs::Archive
                 Extra.Data = this->ReadArray(Buffer, Extra.Size);
                 if (!Extra.Data || Extra.Size < sizeof(Large))
                 {
-                    return false;
+                    return S_FALSE;
                 }
                 std::memcpy(&Large, Extra.Data, sizeof(Large));
                 Extra.Data += sizeof(Large);
@@ -698,7 +902,7 @@ namespace NanaZip::Codecs::Archive
                     sizeof(MRMFILE_MAP_ITEM_LARGE));
                 if (!LargeDir || !LargeRanges || !LargeItems)
                 {
-                    return false;
+                    return S_FALSE;
                 }
             }
             std::uint16_t Flags = this->ReadUInt16(&Header.flags);
@@ -710,15 +914,16 @@ namespace NanaZip::Codecs::Archive
                 Width);
             if (!Values || InternalSize > Buffer.Size)
             {
-                return false;
+                return S_FALSE;
             }
             std::size_t DecisionSection = static_cast<std::size_t>(
                 this->ReadInt16(&Header.decisionInfoSectionIndex));
             if (DecisionSection >= Sections.size())
             {
-                return false;
+                return S_FALSE;
             }
             auto const& Info = Sections[DecisionSection];
+            std::vector<std::uint8_t> PathData;
             std::size_t Processed = 0;
             for (std::size_t I = 0; I < NumDirs; ++I)
             {
@@ -770,7 +975,7 @@ namespace NanaZip::Codecs::Archive
                     Name + Count > NameCount ||
                     Processed + Count > NumItems)
                 {
-                    return false;
+                    return S_FALSE;
                 }
                 Processed += Count;
                 for (std::size_t J = 0; J < Count; ++J)
@@ -802,24 +1007,17 @@ namespace NanaZip::Codecs::Archive
                     }
                     if (Decision >= Info.Decisions.size())
                     {
-                        return false;
+                        return S_FALSE;
                     }
                     auto const& Choice = Info.Decisions[Decision];
                     if (!Choice.numQualifierSetRefs)
                     {
                         continue;
                     }
-                    std::wstring IdName;
-                    if (!Names)
-                    {
-                        IdName = Mile::FormatWideString(L"#%zu", Name + J);
-                    }
-                    LPCWSTR Path = Names ? (*Names)[Name + J].c_str() :
-                        IdName.c_str();
                     if (ValueIndex > ValueCount ||
                         Choice.numQualifierSetRefs > ValueCount - ValueIndex)
                     {
-                        return false;
+                        return S_FALSE;
                     }
                     for (std::uint32_t K = 0;
                         K < Choice.numQualifierSetRefs;
@@ -831,10 +1029,10 @@ namespace NanaZip::Codecs::Archive
                             &Value.resourceValueTypeOffset);
                         if (TypeIndex >= TypeCount)
                         {
-                            return false;
+                            return S_FALSE;
                         }
-                        std::uint64_t Offset = 0;
-                        std::uint32_t Size = 0;
+                        PriItem Item;
+                        const std::uint8_t* Data = nullptr;
                         std::uint8_t Locator = this->ReadUInt8(
                             &Value.valueLocatorType);
                         std::uint32_t Detail = this->ReadUInt16(&Value.detail);
@@ -843,14 +1041,15 @@ namespace NanaZip::Codecs::Archive
                         if (MRMFILE_MAP_VALUE_LOCATOR_INTERNAL == Locator)
                         {
                             std::uint32_t Local = Data1 | (Data2 << 16);
-                            Size = Detail;
                             if (Local > InternalSize ||
-                                Size > InternalSize - Local)
+                                Detail > InternalSize - Local)
                             {
-                                return false;
+                                return S_FALSE;
                             }
-                            Offset = Sections[Index].Offset +
-                                (Buffer.Data - Start) + Local;
+                            Data = Buffer.Data + Local;
+                            Item.Block.Offset = Sections[Index].Offset +
+                                (Data - Start);
+                            Item.Block.Size = Detail;
                         }
                         else if (!Detail &&
                             MRMFILE_MAP_VALUE_LOCATOR_DATA_ITEM == Locator)
@@ -861,41 +1060,103 @@ namespace NanaZip::Codecs::Archive
                             if (Data2 >= Sections.size() ||
                                 Id >= Sections[Data2].Values.size())
                             {
-                                return false;
+                                return S_FALSE;
                             }
-                            PriRange& Range = Sections[Data2].Values[Id];
-                            Offset = Range.Offset;
-                            Size = Range.Size;
-                            Range.Referenced = true;
+                            Item.Block = Sections[Data2].Values[Id];
                         }
                         else
                         {
                             continue;
                         }
-                        std::uint32_t Kind = this->ReadUInt32(
+                        if (++CandidateCount > g_MaximumItems)
+                        {
+                            return S_FALSE;
+                        }
+                        Item.Type = this->ReadUInt32(
                             Types + TypeIndex * sizeof(DEF_ATOM) +
                             offsetof(DEF_ATOM, s.index));
-                        LPCWSTR TypeName = Kind < ARRAYSIZE(g_ValueTypes)
-                            ? g_ValueTypes[Kind] : L"Unknown";
+                        Item.PackSize = static_cast<std::uint32_t>(
+                            Item.Block.Size);
+                        bool IsString = Item.Type == PriUtf16String ||
+                            Item.Type == PriAsciiString ||
+                            Item.Type == PriUtf8String;
+                        bool IsPath = Item.Type == PriUtf16Path ||
+                            Item.Type == PriAsciiPath ||
+                            Item.Type == PriUtf8Path;
+                        if (IsString)
+                        {
+                            HRESULT hr = this->TrimStringTerminator(Item, Data);
+                            if (S_OK != hr)
+                            {
+                                return hr;
+                            }
+                        }
+                        else if (IsPath && Item.Block.Size)
+                        {
+                            std::size_t Size = Item.Block.Size;
+                            std::size_t Length = Item.Type == PriUtf16Path
+                                ? Size / sizeof(wchar_t) : Size;
+                            if (Length >
+                                g_MaximumNameLength - this->m_NameLength)
+                            {
+                                return S_FALSE;
+                            }
+                            this->m_NameLength += Length;
+                            if (!Data)
+                            {
+                                PathData.resize(Size);
+                                HRESULT hr = this->ReadFileStream(
+                                    Item.Block.Offset,
+                                    PathData.data(),
+                                    Size);
+                                if (S_OK != hr)
+                                {
+                                    return hr;
+                                }
+                                Data = PathData.data();
+                            }
+                            // Keep an invalid path as its original value.
+                            if (this->AppendFilePath(Item.Type, Data, Size))
+                            {
+                                continue;
+                            }
+                        }
+                        if (MultipleMaps && Schema && !Schema->MapName.empty())
+                        {
+                            Item.Path = Schema->MapName + L"\\";
+                        }
+                        Item.Path += Schema ? Schema->Names[Name + J] :
+                            Mile::FormatWideString(L"#%zu", Name + J);
                         std::uint32_t Set =
                             Info.References[Choice.firstQualifierSetRef + K];
-                        if (!this->AddItem(
-                            Mile::FormatWideString(
-                                L"Resources\\%u\\%s\\%u.q%u.%s",
-                                Index,
-                                Path,
-                                ValueIndex,
-                                Set,
-                                TypeName),
-                            Offset,
-                            Size))
+                        auto const& Qualifiers = Info.QualifierSets[Set];
+                        if (!Qualifiers.empty() ||
+                            Choice.numQualifierSetRefs > 1)
                         {
-                            return false;
+                            Item.Path += L'\\';
+                            Item.Path += Qualifiers.empty()
+                                ? L"[Default]"
+                                : Qualifiers;
+                            if (Item.Type == PriEmbeddedData)
+                            {
+                                Item.Path += L".bin";
+                            }
+                            else if (IsString)
+                            {
+                                Item.Path += L".txt";
+                            }
                         }
+                        if (Item.Path.size() >
+                            g_MaximumNameLength - this->m_NameLength)
+                        {
+                            return S_FALSE;
+                        }
+                        this->m_NameLength += Item.Path.size();
+                        this->m_Items.push_back(std::move(Item));
                     }
                 }
             }
-            return true;
+            return S_OK;
         }
 
         HRESULT OpenImage(_In_opt_ IArchiveOpenCallback* OpenCallback)
@@ -906,7 +1167,7 @@ namespace NanaZip::Codecs::Archive
             {
                 return hr;
             }
-            this->m_Characteristics = nullptr;
+            bool Recognized = false;
             for (const char* Magic : g_Magic)
             {
                 if (!std::memcmp(
@@ -914,7 +1175,7 @@ namespace NanaZip::Codecs::Archive
                     Magic,
                     sizeof(Header.magic)))
                 {
-                    this->m_Characteristics = L"PRI";
+                    Recognized = true;
                     break;
                 }
             }
@@ -924,7 +1185,7 @@ namespace NanaZip::Codecs::Archive
             std::size_t DataOffset = this->ReadUInt32(
                 &Header.sectionDataOffset);
             std::uint16_t Version = this->ReadUInt16(&Header.majorVersion);
-            if (!this->m_Characteristics ||
+            if (!Recognized ||
                 DEFFILE_VERSION_MAJOR != Version ||
                 Size < sizeof(Header) + sizeof(DEFFILE_TRAILER) ||
                 Size > this->m_PhysicalSize ||
@@ -932,7 +1193,8 @@ namespace NanaZip::Codecs::Archive
                 TocOffset < sizeof(Header) ||
                 TocOffset % DEFFILE_DEFAULT_ALIGN ||
                 DataOffset % DEFFILE_DEFAULT_ALIGN ||
-                DataOffset < TocOffset + Count * sizeof(DEFFILE_TOC_ENTRY) ||
+                TocOffset > DataOffset ||
+                Count * sizeof(DEFFILE_TOC_ENTRY) > DataOffset - TocOffset ||
                 DataOffset >= Size - sizeof(DEFFILE_TRAILER))
             {
                 return S_FALSE;
@@ -966,6 +1228,7 @@ namespace NanaZip::Codecs::Archive
             std::vector<PriSection> Sections(Table.size());
             std::vector<std::uint8_t> Data;
             std::size_t Metadata = 0;
+            std::vector<std::uint32_t> Maps;
             for (std::uint32_t Index = 0; Index < Table.size(); ++Index)
             {
                 DEFFILE_TOC_ENTRY const& Entry = Table[Index];
@@ -977,14 +1240,14 @@ namespace NanaZip::Codecs::Archive
                 }
                 DEFFILE_SECTION_HEADER Start = {};
                 DEFFILE_SECTION_TRAILER End = {};
-                Offset += DataOffset;
                 if (Length < sizeof(Start) + sizeof(End) ||
-                    Offset > Size ||
-                    Length > Size - Offset ||
+                    Offset > Size - DataOffset ||
+                    Length > Size - DataOffset - Offset ||
                     Length % DEFFILE_DEFAULT_ALIGN)
                 {
                     return S_FALSE;
                 }
+                Offset += DataOffset;
                 hr = this->ReadFileStream(Offset, &Start, sizeof(Start));
                 if (S_OK == hr)
                 {
@@ -1014,16 +1277,65 @@ namespace NanaZip::Codecs::Archive
                 Section.Offset = Offset + sizeof(Start);
                 Section.Size = static_cast<std::uint32_t>(
                     Length - sizeof(Start) - sizeof(End));
-                Section.Type = this->SectionType(Entry.type);
-                if (!this->AddItem(
-                    Mile::FormatWideString(
-                        L"Sections\\%u.%s.bin",
-                        Index,
-                        Section.Type.c_str()),
-                    Section.Offset,
-                    Section.Size))
+                std::wstring Type = this->SectionType(Entry.type);
+                bool Map = Type == L"[mrm_res_map__]" ||
+                    Type == L"[mrm_res_map2_]" ||
+                    Type == L"[mrm_res_map3_]";
+                bool Schema = Type == L"[mrm_hschema]" ||
+                    Type == L"[mrm_hschemaex]";
+                if (Type == L"[mrm_dataitem]")
                 {
-                    return S_FALSE;
+                    hr = this->ReadDataItems(Section);
+                    if (S_OK != hr)
+                    {
+                        return hr;
+                    }
+                    Metadata += Section.Values.size() *
+                        sizeof(NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE);
+                    if (Metadata > g_MaximumTableSize)
+                    {
+                        return S_FALSE;
+                    }
+                }
+                else if (Map ||
+                    Type == L"[mrm_decn_info]" ||
+                    (Schema && Section.Size))
+                {
+                    if (!Section.Size ||
+                        Section.Size > g_MaximumTableSize - Metadata)
+                    {
+                        return S_FALSE;
+                    }
+                    Metadata += Section.Size;
+                    if (Map)
+                    {
+                        Maps.push_back(Index);
+                    }
+                    else
+                    {
+                        Data.resize(Section.Size);
+                        hr = this->ReadFileStream(
+                            Section.Offset,
+                            Data.data(),
+                            Data.size());
+                        if (S_OK != hr)
+                        {
+                            return hr;
+                        }
+                        PriBuffer Buffer = {};
+                        Buffer.Data = Data.data();
+                        Buffer.Size = Data.size();
+                        bool Valid = Schema
+                            ? this->ReadSchema(
+                                Buffer,
+                                Section,
+                                Type == L"[mrm_hschemaex]")
+                            : this->ReadDecisions(Buffer, Section);
+                        if (!Valid)
+                        {
+                            return S_FALSE;
+                        }
+                    }
                 }
                 if (OpenCallback)
                 {
@@ -1035,165 +1347,55 @@ namespace NanaZip::Codecs::Archive
                     }
                 }
             }
-            // Maps can refer to sections on either side of their TOC entry.
-            for (std::uint32_t Pass = 0; Pass < 2; ++Pass)
-            {
-                for (std::uint32_t I = 0; I < Sections.size(); ++I)
-                {
-                    PriSection& Section = Sections[I];
-                    bool Map = Section.Type == L"[mrm_res_map__]" ||
-                        Section.Type == L"[mrm_res_map2_]" ||
-                        Section.Type == L"[mrm_res_map3_]";
-                    if (Map != (Pass == 1))
-                    {
-                        continue;
-                    }
-                    if (Section.Type == L"[mrm_dataitem]")
-                    {
-                        hr = this->ReadDataItems(Section);
-                        if (S_OK != hr)
-                        {
-                            return hr;
-                        }
-                        Metadata += Section.Values.size() * sizeof(PriRange);
-                        if (Metadata > g_MaximumTableSize)
-                        {
-                            return S_FALSE;
-                        }
-                        continue;
-                    }
-                    bool Decision = Section.Type == L"[mrm_decn_info]";
-                    if (!Map &&
-                        !Decision &&
-                        Section.Type != L"[mrm_hschema]" &&
-                        Section.Type != L"[mrm_hschemaex]")
-                    {
-                        continue;
-                    }
-                    if (!Section.Size && !Map && !Decision)
-                    {
-                        continue;
-                    }
-                    Metadata += Section.Size;
-                    if (!Section.Size || Metadata > g_MaximumTableSize)
-                    {
-                        return S_FALSE;
-                    }
-                    Data.resize(Section.Size);
-                    hr = this->ReadFileStream(
-                        Section.Offset,
-                        Data.data(),
-                        Data.size());
-                    if (S_OK != hr)
-                    {
-                        return hr;
-                    }
-                    PriBuffer Buffer = {};
-                    Buffer.Data = Data.data();
-                    Buffer.Size = Data.size();
-                    bool Valid = false;
-                    if (Map)
-                    {
-                        Valid = this->ReadMap(Buffer, I, Sections);
-                    }
-                    else if (Decision)
-                    {
-                        Valid = this->ReadDecisions(Buffer, Section);
-                    }
-                    else
-                    {
-                        Valid = this->ReadSchema(Buffer, Section);
-                    }
-                    if (!Valid)
-                    {
-                        return S_FALSE;
-                    }
-                }
-            }
-            for (std::uint32_t I = 0; I < Sections.size(); ++I)
-            {
-                auto const& Values = Sections[I].Values;
-                for (std::uint32_t J = 0; J < Values.size(); ++J)
-                {
-                    if (!Values[J].Referenced &&
-                        !this->AddItem(
-                            Mile::FormatWideString(
-                                L"DataItems\\%u\\%u.bin",
-                                I,
-                                J),
-                            Values[J].Offset,
-                            Values[J].Size))
-                    {
-                        return S_FALSE;
-                    }
-                }
-            }
-            return this->m_Items.empty() ? S_FALSE : S_OK;
-        }
 
-        HRESULT ExtractItemData(
-            PriItem const& Item,
-            _In_opt_ ISequentialOutStream* OutputStream,
-            _In_ IArchiveExtractCallback* ExtractCallback,
-            std::vector<std::uint8_t>& Buffer,
-            _In_ std::uint64_t Completed,
-            _Out_ PINT32 OutOperationResult)
-        {
-            *OutOperationResult = SevenZipExtractOperationResultSuccess;
-            std::uint64_t Position = 0;
-            while (Position < Item.Size)
+            // Maps can refer to sections on either side of their TOC entry.
+            std::size_t CandidateCount = 0;
+            for (std::uint32_t Index : Maps)
             {
-                std::uint32_t Size = static_cast<std::uint32_t>(
-                    (std::min)(Item.Size - Position, Buffer.size()));
-                HRESULT hr = this->ReadFileStream(
-                    Item.Offset + Position,
-                    Buffer.data(),
-                    Size);
-                if (FAILED(hr))
+                PriSection const& Section = Sections[Index];
+                Data.resize(Section.Size);
+                hr = this->ReadFileStream(
+                    Section.Offset,
+                    Data.data(),
+                    Data.size());
+                if (S_OK != hr)
                 {
                     return hr;
                 }
+                PriBuffer Buffer = {};
+                Buffer.Data = Data.data();
+                Buffer.Size = Data.size();
+                hr = this->ReadMap(
+                    Buffer,
+                    Index,
+                    Sections,
+                    Maps.size() > 1,
+                    CandidateCount);
                 if (S_OK != hr)
                 {
-                    *OutOperationResult =
-                        SevenZipExtractOperationResultDataError;
-                    return S_OK;
+                    return hr;
                 }
-                if (OutputStream)
+                if (Index == Maps.back() && !this->m_FileList.empty())
                 {
-                    std::uint32_t Written = 0;
-                    while (Written < Size)
-                    {
-                        std::uint32_t Processed = 0;
-                        hr = OutputStream->Write(
-                            Buffer.data() + Written,
-                            Size - Written,
-                            &Processed);
-                        if (S_OK != hr)
-                        {
-                            return hr;
-                        }
-                        if (!Processed || Processed > Size - Written)
-                        {
-                            return E_FAIL;
-                        }
-                        Written += Processed;
-                    }
+                    this->m_FileListIndex = static_cast<std::uint32_t>(
+                        this->m_Items.size());
+                    PriItem Item;
+                    Item.Path = L"[FileList].txt";
+                    Item.Type = PriUtf8String;
+                    Item.Block.Size = this->m_FileList.size();
+                    this->m_Items.push_back(std::move(Item));
                 }
-                Position += Size;
-                if (Position < Item.Size)
+                if (OpenCallback)
                 {
-                    std::uint64_t Progress = Completed + (std::min)(
-                        Position,
-                        UINT64_MAX - Completed);
-                    hr = ExtractCallback->SetCompleted(&Progress);
+                    std::uint64_t Files = this->m_Items.size();
+                    hr = OpenCallback->SetCompleted(&Files, nullptr);
                     if (S_OK != hr)
                     {
                         return hr;
                     }
                 }
             }
-            return S_OK;
+            return Metadata ? S_OK : S_FALSE;
         }
 
     public:
@@ -1250,9 +1452,10 @@ namespace NanaZip::Codecs::Archive
         {
             this->m_IsInitialized = false;
             this->m_PhysicalSize = 0;
-            this->m_Characteristics = nullptr;
             this->m_NameLength = 0;
             this->m_Items.clear();
+            std::string().swap(this->m_FileList);
+            this->m_FileListIndex = UINT32_MAX;
             if (this->m_FileStream)
             {
                 this->m_FileStream->Release();
@@ -1320,23 +1523,23 @@ namespace NanaZip::Codecs::Archive
             }
             case SevenZipArchiveSize:
             {
-                Value->uhVal.QuadPart = Item.Size;
+                Value->uhVal.QuadPart = ::GetItemSize(Item);
+                Value->vt = VT_UI8;
+                break;
+            }
+            case SevenZipArchivePackSize:
+            {
+                Value->uhVal.QuadPart = Item.PackSize;
                 Value->vt = VT_UI8;
                 break;
             }
             case SevenZipArchiveOffset:
             {
-                if (Item.Offset)
+                if (Item.Block.Offset)
                 {
-                    Value->uhVal.QuadPart = Item.Offset;
+                    Value->uhVal.QuadPart = Item.Block.Offset;
                     Value->vt = VT_UI8;
                 }
-                break;
-            }
-            case SevenZipArchivePackSize:
-            {
-                Value->uhVal.QuadPart = Item.Size;
-                Value->vt = VT_UI8;
                 break;
             }
             default:
@@ -1380,8 +1583,7 @@ namespace NanaZip::Codecs::Archive
                 {
                     return E_INVALIDARG;
                 }
-                PriItem const& Item = this->m_Items[ActualIndex];
-                TotalSize += (std::min)(Item.Size, UINT64_MAX - TotalSize);
+                TotalSize += ::GetItemSize(this->m_Items[ActualIndex]);
             }
 
             HRESULT hr = ExtractCallback->SetTotal(TotalSize);
@@ -1394,15 +1596,14 @@ namespace NanaZip::Codecs::Archive
                 ? SevenZipExtractAskModeTest
                 : SevenZipExtractAskModeExtract;
 
-            std::vector<std::uint8_t> Buffer(g_BufferSize);
-            std::uint64_t Completed = 0;
+            UINT64 TotalCompleted = 0;
             for (std::uint32_t Index = 0; Index < NumItems; ++Index)
             {
                 std::uint32_t ActualIndex =
                     AllFilesMode ? Index : Indices[Index];
                 PriItem const& Item = this->m_Items[ActualIndex];
 
-                hr = ExtractCallback->SetCompleted(&Completed);
+                hr = ExtractCallback->SetCompleted(&TotalCompleted);
                 if (S_OK != hr)
                 {
                     return hr;
@@ -1413,28 +1614,84 @@ namespace NanaZip::Codecs::Archive
                     ActualIndex,
                     &OutputStream,
                     AskMode);
-                std::uint64_t Start = Completed;
-                Completed += (std::min)(Item.Size, UINT64_MAX - Completed);
-                if (S_OK == hr && !OutputStream && !TestMode)
-                {
-                    continue;
-                }
-
-                std::int32_t OperationResult =
-                    SevenZipExtractOperationResultSuccess;
                 if (S_OK == hr)
                 {
+                    if (!OutputStream && !TestMode)
+                    {
+                        TotalCompleted += ::GetItemSize(Item);
+                        continue;
+                    }
                     hr = ExtractCallback->PrepareOperation(AskMode);
                 }
-                if (S_OK == hr)
+
+                PriBuffer Bom = ::GetItemBom(Item);
+                if (S_OK == hr && Bom.Size)
                 {
-                    hr = this->ExtractItemData(
-                        Item,
+                    UINT32 Written = 0;
+                    while (!TestMode && Written < Bom.Size)
+                    {
+                        UINT32 Done = 0;
+                        hr = OutputStream->Write(
+                            Bom.Data + Written,
+                            static_cast<UINT32>(Bom.Size) - Written,
+                            &Done);
+                        if (S_OK != hr || !Done)
+                        {
+                            hr = S_OK == hr ? E_FAIL : hr;
+                            break;
+                        }
+                        Written += Done;
+                    }
+                    if (S_OK == hr)
+                    {
+                        TotalCompleted += Bom.Size;
+                        hr = ExtractCallback->SetCompleted(&TotalCompleted);
+                    }
+                }
+                INT32 Result = SevenZipExtractOperationResultSuccess;
+                if (S_OK == hr && ActualIndex != this->m_FileListIndex)
+                {
+                    UINT64 NumberOfBytesWritten = 0;
+                    hr = ::NanaZipCodecsExtractArchiveFileItem(
+                        this->m_FileStream,
+                        &Item.Block,
+                        1,
                         TestMode ? nullptr : OutputStream,
                         ExtractCallback,
-                        Buffer,
-                        Start,
-                        &OperationResult);
+                        TotalCompleted,
+                        &NumberOfBytesWritten,
+                        &Result);
+                    TotalCompleted += NumberOfBytesWritten;
+                    if (S_FALSE == hr &&
+                        SevenZipExtractOperationResultUnavailable == Result)
+                    {
+                        Result = SevenZipExtractOperationResultDataError;
+                        hr = S_OK;
+                    }
+                }
+                else if (S_OK == hr)
+                {
+                    const char* Data = this->m_FileList.data();
+                    std::size_t Remaining = this->m_FileList.size();
+                    while (S_OK == hr && Remaining)
+                    {
+                        UINT32 Size = static_cast<UINT32>(
+                            MO_MIN(Remaining, g_BufferSize));
+                        UINT32 Processed = Size;
+                        if (!TestMode)
+                        {
+                            hr = OutputStream->Write(Data, Size, &Processed);
+                            if (S_OK != hr || !Processed)
+                            {
+                                hr = S_OK == hr ? E_FAIL : hr;
+                                break;
+                            }
+                        }
+                        Data += Processed;
+                        Remaining -= Processed;
+                        TotalCompleted += Processed;
+                        hr = ExtractCallback->SetCompleted(&TotalCompleted);
+                    }
                 }
                 if (OutputStream)
                 {
@@ -1445,14 +1702,14 @@ namespace NanaZip::Codecs::Archive
                     return hr;
                 }
 
-                hr = ExtractCallback->SetOperationResult(OperationResult);
+                hr = ExtractCallback->SetOperationResult(Result);
                 if (S_OK != hr)
                 {
                     return hr;
                 }
             }
 
-            return ExtractCallback->SetCompleted(&Completed);
+            return S_OK;
         }
 
         HRESULT STDMETHODCALLTYPE GetArchiveProperty(
@@ -1481,7 +1738,7 @@ namespace NanaZip::Codecs::Archive
             }
             case SevenZipArchiveCharacteristics:
             {
-                Value->bstrVal = ::SysAllocString(this->m_Characteristics);
+                Value->bstrVal = ::SysAllocString(L"PRI");
                 if (!Value->bstrVal)
                 {
                     return E_OUTOFMEMORY;
