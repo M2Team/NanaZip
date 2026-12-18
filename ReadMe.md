@@ -120,8 +120,7 @@ Kenji Mouri
   - XChaCha20+AES+AEGIS (Decoder & Encoder, inherited from 7-Zip ZS)
   - NSIS (Decoder's NSIS script decompiling support, inherited from 7-Zip NSIS)
   - UFS/UFS2 file system image (Archiver, read-only, both big and little endian)
-  - .NET Single File Application bundle (Archiver, read-only, extracting
-    compressed files in the bundle are not supported)
+  - .NET Single File Application bundle (Archiver, read-only)
   - Electron Archive (asar) (Archiver, read-only)
   - ROMFS file system image (Archiver, read-only)
   - ZealFS v1/v2 file system image (Archiver, read-only)
