@@ -29,6 +29,7 @@ namespace
     const std::uint32_t g_ResourceObject = 8;
     const std::uint8_t g_ZeroPage = 3;
     const std::uint32_t g_PageEntrySize = 4;
+    const BYTE g_Utf16Bom[] = { 0xFF, 0xFE };
 
     // W3 and W4 have 16-byte headers at the DOS new-header offset.
     const std::size_t g_LibraryHeaderSize = 16;
@@ -97,6 +98,8 @@ namespace NanaZip::Codecs::Archive
         std::uint64_t m_PhysicalSize = 0;
         std::uint64_t m_HeaderOffset = 0;
         bool m_IsLibrary = false;
+        std::uint32_t m_VersionIndex = UINT32_MAX;
+        std::wstring m_Version;
         std::uint64_t m_LibrarySize = 0;
         std::vector<std::uint32_t> m_Chunks;
         std::uint32_t m_CachedIndex = UINT32_MAX;
@@ -262,7 +265,7 @@ namespace NanaZip::Codecs::Archive
             {
                 return S_OK;
             }
-            std::string Data(MO_MIN(Length, UINT16_MAX), 0);
+            std::vector<std::uint8_t> Data(MO_MIN(Length, UINT16_MAX));
             hr = this->ReadFileStream(
                 Offset + sizeof(Entry),
                 Data.data(),
@@ -271,17 +274,15 @@ namespace NanaZip::Codecs::Archive
             {
                 return hr;
             }
-            std::wstring Text = Utilities::FormatWin16Version(Data);
-            if (!Text.empty())
+            this->m_Version = Utilities::FormatWin16Version(Data);
+            if (!this->m_Version.empty())
             {
+                this->m_VersionIndex = static_cast<std::uint32_t>(
+                    this->m_Items.size());
                 LeItem Item = {};
                 Item.Path = L".rsrc\\version.txt";
-                Item.Prefix.resize(Text.size() * sizeof(wchar_t));
-                Item.Size = Item.Prefix.size();
-                std::memcpy(
-                    Item.Prefix.data(),
-                    Text.data(),
-                    Item.Prefix.size());
+                Item.Size = sizeof(g_Utf16Bom) +
+                    this->m_Version.size() * sizeof(wchar_t);
                 this->m_Items.push_back(std::move(Item));
             }
             return S_OK;
@@ -1033,6 +1034,8 @@ namespace NanaZip::Codecs::Archive
             this->m_PhysicalSize = 0;
             this->m_HeaderOffset = 0;
             this->m_IsLibrary = false;
+            this->m_VersionIndex = UINT32_MAX;
+            this->m_Version.clear();
             this->m_LibrarySize = 0;
             this->m_Chunks.clear();
             this->m_CachedIndex = UINT32_MAX;
@@ -1229,15 +1232,22 @@ namespace NanaZip::Codecs::Archive
                 }
 
                 INT32 Result = SevenZipExtractOperationResultSuccess;
-                const BYTE* Data = Item.Prefix.data();
-                std::size_t Available = Item.Prefix.size();
+                bool IsVersion = ActualIndex == this->m_VersionIndex;
+                const BYTE* Data = IsVersion ? g_Utf16Bom : Item.Prefix.data();
+                std::size_t Available = IsVersion
+                    ? sizeof(g_Utf16Bom) : Item.Prefix.size();
                 std::uint64_t Offset = Item.UncompressedOffset;
-                std::uint64_t Remaining = this->m_Chunks.empty()
-                    ? Available
-                    : Item.Size;
+                std::uint64_t Remaining = Item.Blocks.empty()
+                    ? Item.Size : Available;
                 while (S_OK == hr && Remaining)
                 {
-                    if (!Available)
+                    if (!Available && IsVersion)
+                    {
+                        Data = reinterpret_cast<const BYTE*>(
+                            this->m_Version.data());
+                        Available = this->m_Version.size() * sizeof(wchar_t);
+                    }
+                    else if (!Available)
                     {
                         std::size_t Start = Offset % g_ChunkSize;
                         hr = this->LoadChunk(static_cast<std::uint32_t>(

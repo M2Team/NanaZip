@@ -23,6 +23,7 @@
 namespace
 {
     const std::uint32_t g_BufferSize = 1U << 16;
+    const BYTE g_Utf16Bom[] = { 0xFF, 0xFE };
     const std::uint16_t g_IntegerId = 0x8000;
     const std::uint16_t g_DataSegment = 1;
     const std::uint16_t g_IteratedSegment = 8;
@@ -369,7 +370,7 @@ namespace NanaZip::Codecs::Archive
                         VersionSeen = true;
                         std::size_t Size = static_cast<std::size_t>(
                             MO_MIN(Block.Size, UINT16_MAX));
-                        std::string Data(Size, '\0');
+                        std::vector<std::uint8_t> Data(Size);
                         hr = this->ReadFileStream(
                             Block.Offset,
                             Data.data(),
@@ -385,8 +386,8 @@ namespace NanaZip::Codecs::Archive
                             Item.Path = L".rsrc\\version.txt";
                             Item.VirtualSize = 0;
                             Block.Offset = 0;
-                            Block.Size = this->m_Version.size() *
-                                sizeof(wchar_t);
+                            Block.Size = sizeof(g_Utf16Bom) +
+                                this->m_Version.size() * sizeof(wchar_t);
                         }
                     }
                     this->m_Items.push_back(std::move(Item));
@@ -698,14 +699,20 @@ namespace NanaZip::Codecs::Archive
                 }
                 else if (S_OK == hr)
                 {
-                    const BYTE* Data = reinterpret_cast<const BYTE*>(
-                        this->m_Version.data());
-                    std::size_t Remaining =
-                        this->m_Version.size() * sizeof(wchar_t);
+                    const BYTE* Data = g_Utf16Bom;
+                    std::size_t Available = sizeof(g_Utf16Bom);
+                    std::uint64_t Remaining = Block.Size;
                     while (S_OK == hr && Remaining)
                     {
+                        if (!Available)
+                        {
+                            Data = reinterpret_cast<const BYTE*>(
+                                this->m_Version.data());
+                            Available =
+                                this->m_Version.size() * sizeof(wchar_t);
+                        }
                         UINT32 Size = static_cast<UINT32>(
-                            MO_MIN(Remaining, g_BufferSize));
+                            MO_MIN(Available, g_BufferSize));
                         UINT32 Processed = Size;
                         if (!TestMode)
                         {
@@ -717,6 +724,7 @@ namespace NanaZip::Codecs::Archive
                             }
                         }
                         Data += Processed;
+                        Available -= Processed;
                         Remaining -= Processed;
                         TotalCompleted += Processed;
                         hr = ExtractCallback->SetCompleted(&TotalCompleted);

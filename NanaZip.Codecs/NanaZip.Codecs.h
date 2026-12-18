@@ -17,7 +17,9 @@
 
 #include <Mile.Helpers.CppBase.h>
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
 /**
  * Definition of NanaZip interface constants
@@ -126,7 +128,7 @@ namespace NanaZip::Codecs::Archive
 namespace NanaZip::Codecs::Utilities
 {
     std::wstring FormatWin16Version(
-        std::string const& Resource);
+        std::vector<std::uint8_t> const& Resource);
 }
 
 #endif // !NANAZIP_CODECS

@@ -12,9 +12,9 @@
 
 #include <Mile.Mobility.Utilities.FixedInteger.h>
 
-#include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 #include <winver.h>
 
 namespace
@@ -22,7 +22,8 @@ namespace
     struct VersionBlock
     {
         std::string Key;
-        std::string Value;
+        const std::uint8_t* Value = nullptr;
+        std::size_t ValueSize = 0;
         std::size_t Children = 0;
         std::size_t End = 0;
     };
@@ -30,7 +31,7 @@ namespace
     // Unlike Win32, Win16 has no type word. All lengths are in bytes,
     // including those of the ANSI strings. Alignment is local to the block.
     bool ReadBlock(
-        std::string const& Resource,
+        std::vector<std::uint8_t> const& Resource,
         std::size_t& Position,
         _In_ std::size_t Limit,
         VersionBlock& Block)
@@ -41,30 +42,32 @@ namespace
         {
             return false;
         }
-        const char* Data = Resource.data() + Position;
+        const std::uint8_t* Data = Resource.data() + Position;
         std::size_t Size = ::MoMileFixedIntegerReadLittleEndian16(Data);
         std::size_t Length = ::MoMileFixedIntegerReadLittleEndian16(Data + 2);
         if (Size < 5 || Size > Limit - Position)
         {
             return false;
         }
+        const char* Key = reinterpret_cast<const char*>(Data + 4);
         const char* End = static_cast<const char*>(
-            std::memchr(Data + 4, 0, Size - 4));
-        if (!End || End == Data + 4)
+            std::memchr(Key, 0, Size - 4));
+        if (!End || End == Key)
         {
             return false;
         }
-        Block.Key.assign(Data + 4, End);
+        Block.Key.assign(Key, End);
         std::size_t Start = (Block.Key.size() + 8) & ~std::size_t(3);
         if (Start > Size || Length > Size - Start)
         {
             return false;
         }
-        Block.Value.assign(Data + Start, Length);
+        Block.Value = Data + Start;
+        Block.ValueSize = Length;
         Start = (Start + Length + 3) & ~std::size_t(3);
-        Block.Children = Position + (std::min)(Start, Size);
+        Block.Children = Position + MO_MIN(Start, Size);
         Block.End = Position + Size;
-        Position = (std::min)((Block.End + 3) & ~std::size_t(3), Limit);
+        Position = MO_MIN((Block.End + 3) & ~std::size_t(3), Limit);
         return true;
     }
 
@@ -216,7 +219,7 @@ namespace
             Text += Mile::FormatWideString(L"0x%X", Flags);
         }
         Text += L"\r\nFILEOS         ";
-        Text += FormatSystem(
+        Text += ::FormatSystem(
             ::MoMileFixedIntegerReadLittleEndian32(&Info.dwFileOS));
         Text += L"\r\nFILETYPE       ";
         Text += Type < ARRAYSIZE(g_FileTypes) && g_FileTypes[Type]
@@ -241,11 +244,11 @@ namespace
     }
 
     bool AppendStrings(
-        std::string const& Resource,
+        std::vector<std::uint8_t> const& Resource,
         VersionBlock const& Table,
         std::wstring& Text)
     {
-        if (8 != Table.Key.size() || !Table.Value.empty())
+        if (8 != Table.Key.size() || Table.ValueSize)
         {
             return false;
         }
@@ -283,7 +286,7 @@ namespace
         while (Position < Table.End)
         {
             VersionBlock Entry = {};
-            if (!ReadBlock(Resource, Position, Table.End, Entry) ||
+            if (!::ReadBlock(Resource, Position, Table.End, Entry) ||
                 Entry.Children != Entry.End)
             {
                 return false;
@@ -296,22 +299,26 @@ namespace
             Text += L"      VALUE \"";
             Text += Key;
             Text += L'"';
-            if (!Entry.Value.empty())
+            if (Entry.ValueSize)
             {
                 // Some compilers include more than one trailing NUL, while
                 // others do not include a terminator in the value length.
-                while (!Entry.Value.empty() && !Entry.Value.back())
+                std::size_t Length = Entry.ValueSize;
+                while (Length && !Entry.Value[Length - 1])
                 {
-                    Entry.Value.pop_back();
+                    --Length;
                 }
-                if (std::string::npos != Entry.Value.find('\0'))
+                if (std::memchr(Entry.Value, 0, Length))
                 {
                     return false;
                 }
+                std::string Value(
+                    reinterpret_cast<const char*>(Entry.Value),
+                    Length);
                 Text += L',';
-                Text.append(18 - (std::min<std::size_t>)(17, Key.size()), L' ');
+                Text.append(18 - MO_MIN(17U, Key.size()), L' ');
                 Text += L'"';
-                Text += Mile::ToWideString(CodePage, Entry.Value);
+                Text += Mile::ToWideString(CodePage, Value);
                 Text += L'"';
             }
             Text += L"\r\n";
@@ -322,30 +329,30 @@ namespace
 }
 
 std::wstring NanaZip::Codecs::Utilities::FormatWin16Version(
-    std::string const& Resource)
+    std::vector<std::uint8_t> const& Resource)
 {
     std::size_t Position = 0;
     VersionBlock Root = {};
-    if (!ReadBlock(Resource, Position, Resource.size(), Root) ||
+    if (!::ReadBlock(Resource, Position, Resource.size(), Root) ||
         "VS_VERSION_INFO" != Root.Key ||
-        sizeof(VS_FIXEDFILEINFO) != Root.Value.size())
+        sizeof(VS_FIXEDFILEINFO) != Root.ValueSize)
     {
         return {};
     }
     VS_FIXEDFILEINFO Info = {};
-    std::memcpy(&Info, Root.Value.data(), sizeof(Info));
+    std::memcpy(&Info, Root.Value, sizeof(Info));
     if (VS_FFI_SIGNATURE != ::MoMileFixedIntegerReadLittleEndian32(
         &Info.dwSignature))
     {
         return {};
     }
-    std::wstring Text = FormatFixedInfo(Info);
+    std::wstring Text = ::FormatFixedInfo(Info);
     Position = Root.Children;
     while (Position < Root.End)
     {
         VersionBlock Group = {};
-        if (!ReadBlock(Resource, Position, Root.End, Group) ||
-            !Group.Value.empty())
+        if (!::ReadBlock(Resource, Position, Root.End, Group) ||
+            Group.ValueSize)
         {
             return {};
         }
@@ -361,29 +368,29 @@ std::wstring NanaZip::Codecs::Utilities::FormatWin16Version(
         while (Offset < Group.End)
         {
             VersionBlock Table = {};
-            if (!ReadBlock(Resource, Offset, Group.End, Table))
+            if (!::ReadBlock(Resource, Offset, Group.End, Table))
             {
                 return {};
             }
             if (Strings)
             {
-                if (!AppendStrings(Resource, Table, Text))
+                if (!::AppendStrings(Resource, Table, Text))
                 {
                     return {};
                 }
                 continue;
             }
             if ("Translation" != Table.Key ||
-                Table.Value.size() % 4 ||
+                Table.ValueSize % 4 ||
                 Table.Children != Table.End)
             {
                 return {};
             }
             Text += L"    VALUE \"Translation\"";
-            for (std::size_t I = 0; I < Table.Value.size(); I += 4)
+            for (std::size_t I = 0; I < Table.ValueSize; I += 4)
             {
                 std::uint32_t Pair = ::MoMileFixedIntegerReadLittleEndian32(
-                    Table.Value.data() + I);
+                    Table.Value + I);
                 Text += Mile::FormatWideString(
                     L", 0x%X, %u",
                     Pair & UINT16_MAX,
