@@ -602,5 +602,6 @@ Creative Commons may be contacted at creativecommons.org.
 - Windows App SDK, https://github.com/microsoft/WindowsAppSDK
 - Windows-driver-samples, https://github.com/microsoft/Windows-driver-samples
 - xxHash, https://github.com/Cyan4973/xxHash
+- zfsondisk, https://github.com/ahrens/zfsondisk
 - Zstandard, https://github.com/facebook/zstd
 - ZSTDMT, https://github.com/mcmilk/zstdmt
