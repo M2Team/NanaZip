@@ -12,12 +12,12 @@
 
 #include "NanaZip.Codecs.SevenZipWrapper.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Mile.Mobility.Utilities.FixedInteger.h>
@@ -65,6 +65,8 @@ namespace
         std::uint32_t Size = 0;
         std::uint64_t PackSize = 0;
         FILETIME CreationTime = {};
+        std::vector<NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE> Blocks;
+        bool HasDataError = false;
     };
 
     std::uint8_t CountZeroBitsInByte(
@@ -186,31 +188,31 @@ namespace NanaZip::Codecs::Archive
                 return S_FALSE;
             }
 
-            if (0 == NumberOfBytesToRead)
+            if (!NumberOfBytesToRead)
             {
                 return S_OK;
             }
 
-            if (SUCCEEDED(this->m_FileStream->Seek(
+            HRESULT hr = this->m_FileStream->Seek(
                 static_cast<INT64>(Offset),
                 STREAM_SEEK_SET,
-                nullptr)))
+                nullptr);
+            if (S_OK != hr)
             {
-                SIZE_T NumberOfBytesRead = 0;
-                if (SUCCEEDED(::NanaZipCodecsReadInputStream(
-                    this->m_FileStream,
-                    Buffer,
-                    NumberOfBytesToRead,
-                    &NumberOfBytesRead)))
-                {
-                    if (NumberOfBytesToRead == NumberOfBytesRead)
-                    {
-                        return S_OK;
-                    }
-                }
+                return hr;
             }
 
-            return S_FALSE;
+            SIZE_T NumberOfBytesRead = 0;
+            hr = ::NanaZipCodecsReadInputStream(
+                this->m_FileStream,
+                Buffer,
+                NumberOfBytesToRead,
+                &NumberOfBytesRead);
+            if (S_OK != hr)
+            {
+                return hr;
+            }
+            return NumberOfBytesRead == NumberOfBytesToRead ? S_OK : S_FALSE;
         }
 
         bool ConvertTimestamp(
@@ -362,39 +364,6 @@ namespace NanaZip::Codecs::Archive
             return true;
         }
 
-        std::uint32_t GetExpectedFilePageCount(
-            _In_ std::uint32_t FileSize,
-            _In_ std::uint16_t StartPage) const
-        {
-            if (0 == FileSize)
-            {
-                return (0 != StartPage) ? 1U : 0U;
-            }
-
-            std::uint32_t PayloadPerPage =
-                (ZEALFS_V1_VERSION == this->m_Version)
-                ? ZEALFS_V1_FILE_DATA_SIZE
-                : this->m_PageSize;
-
-            return static_cast<std::uint32_t>(
-                (static_cast<std::uint64_t>(FileSize) + PayloadPerPage - 1U) /
-                PayloadPerPage);
-        }
-
-        bool ComputeFilePackSize(
-            _In_ std::uint32_t FileSize,
-            _In_ std::uint16_t StartPage,
-            _Out_ PMO_UINT64 PackSize) const
-        {
-            std::uint32_t PageCount =
-                this->GetExpectedFilePageCount(FileSize, StartPage);
-            return ::MoMileFixedIntegerCheckedMultiplication64(
-                PackSize,
-                MO_FALSE,
-                static_cast<MO_UINT64>(PageCount),
-                static_cast<MO_UINT64>(this->m_PageSize));
-        }
-
         bool EnumerateV1Directory(
             _In_ std::uint64_t Offset,
             _In_ std::size_t EntryCount,
@@ -446,19 +415,11 @@ namespace NanaZip::Codecs::Archive
                     }
                 }
 
-                MO_UINT64 PackSize = 0;
-                if (!IsDirectory &&
-                    !this->ComputeFilePackSize(FileSize, StartPage, &PackSize))
-                {
-                    return false;
-                }
-
                 ZealfsItem Item;
                 Item.Path = ParentPath + Name;
                 Item.IsDirectory = IsDirectory;
                 Item.StartPage = StartPage;
                 Item.Size = IsDirectory ? 0 : FileSize;
-                Item.PackSize = PackSize;
                 Item.HasCreationTime = this->ConvertTimestamp(
                     RawEntry.CreationTime,
                     &Item.CreationTime);
@@ -581,22 +542,11 @@ namespace NanaZip::Codecs::Archive
                         }
                     }
 
-                    MO_UINT64 PackSize = 0;
-                    if (!IsDirectory &&
-                        !this->ComputeFilePackSize(
-                            FileSize,
-                            ChildStartPage,
-                            &PackSize))
-                    {
-                        return false;
-                    }
-
                     ZealfsItem Item;
                     Item.Path = ParentPath + Name;
                     Item.IsDirectory = IsDirectory;
                     Item.StartPage = ChildStartPage;
                     Item.Size = IsDirectory ? 0 : FileSize;
-                    Item.PackSize = PackSize;
                     Item.HasCreationTime = this->ConvertTimestamp(
                         RawEntry.CreationTime,
                         &Item.CreationTime);
@@ -777,9 +727,7 @@ namespace NanaZip::Codecs::Archive
             }
 
             std::uint32_t ActualPageCount = static_cast<std::uint32_t>(
-                (std::min)(
-                    static_cast<std::uint64_t>(BitmapPageCount),
-                    RealPageCount));
+                MO_MIN(BitmapPageCount, RealPageCount));
 
             std::uint32_t FatEntrySize =
                 (ZEALFS_V2_BASE_PAGE_SIZE == PageSize) ? 1U : 2U;
@@ -887,239 +835,63 @@ namespace NanaZip::Codecs::Archive
                 VisitedDirectories);
         }
 
-        HRESULT ExtractV1File(
-            _In_ ZealfsItem const& Item,
-            _In_opt_ ISequentialOutStream* OutputStream,
-            _In_ IArchiveExtractCallback* ExtractCallback,
-            _Inout_ PMO_UINT64 Completed,
-            _Out_ PINT32 OperationResult)
+        HRESULT BuildFileBlockList(ZealfsItem& Item)
         {
-            *OperationResult = SevenZipExtractOperationResultSuccess;
-            if (0 == Item.Size)
+            if (!Item.Size)
             {
+                Item.PackSize = Item.StartPage ? this->m_PageSize : 0;
                 return S_OK;
             }
 
-            std::uint32_t ExpectedPages =
-                this->GetExpectedFilePageCount(Item.Size, Item.StartPage);
-            std::uint32_t CurrentPage = Item.StartPage;
-            std::uint32_t RemainingBytes = Item.Size;
-            std::set<std::uint32_t> VisitedPages;
+            const bool Version1 = ZEALFS_V1_VERSION == this->m_Version;
+            std::uint32_t PayloadSize = Version1
+                ? ZEALFS_V1_FILE_DATA_SIZE
+                : this->m_PageSize;
+            std::uint64_t PageCount =
+                (static_cast<std::uint64_t>(Item.Size) + PayloadSize - 1) /
+                PayloadSize;
+            Item.PackSize = PageCount * this->m_PageSize;
 
-            for (std::uint32_t PageStep = 0;
-                PageStep < ExpectedPages && RemainingBytes > 0;
-                ++PageStep)
-            {
-                if (!this->IsValidDataPage(CurrentPage) ||
-                    !VisitedPages.insert(CurrentPage).second)
-                {
-                    *OperationResult = SevenZipExtractOperationResultDataError;
-                    return S_OK;
-                }
-
-                MO_UINT64 PageOffset = 0;
-                if (!this->GetPageByteOffset(CurrentPage, &PageOffset))
-                {
-                    *OperationResult = SevenZipExtractOperationResultDataError;
-                    return S_OK;
-                }
-
-                ZEALFS_V1_FILE_PAGE Page = {};
-                if (S_OK != this->ReadFileStream(
-                    PageOffset,
-                    &Page,
-                    sizeof(ZEALFS_V1_FILE_PAGE)))
-                {
-                    *OperationResult = SevenZipExtractOperationResultDataError;
-                    return S_OK;
-                }
-
-                std::uint32_t ChunkSize = (std::min)(
-                    RemainingBytes,
-                    static_cast<std::uint32_t>(ZEALFS_V1_FILE_DATA_SIZE));
-
-                if (OutputStream)
-                {
-                    std::uint32_t WrittenTotal = 0;
-                    while (WrittenTotal < ChunkSize)
-                    {
-                        UINT32 ProceededSize = 0;
-                        HRESULT hr = OutputStream->Write(
-                            &Page.Data[WrittenTotal],
-                            ChunkSize - WrittenTotal,
-                            &ProceededSize);
-                        if (FAILED(hr))
-                        {
-                            return hr;
-                        }
-                        if (0 == ProceededSize)
-                        {
-                            return E_FAIL;
-                        }
-                        WrittenTotal += ProceededSize;
-                    }
-                }
-
-                RemainingBytes -= ChunkSize;
-                if (!::MoMileFixedIntegerCheckedAddition64(
-                    Completed,
-                    MO_FALSE,
-                    *Completed,
-                    ChunkSize))
-                {
-                    *OperationResult = SevenZipExtractOperationResultDataError;
-                    return S_OK;
-                }
-
-                UINT64 CompletedValue = *Completed;
-                HRESULT hr = ExtractCallback->SetCompleted(&CompletedValue);
-                if (FAILED(hr))
-                {
-                    return hr;
-                }
-
-                std::uint8_t NextPage = this->ReadUInt8(&Page.NextPage);
-                if (0 == RemainingBytes)
-                {
-                    if (0 != NextPage)
-                    {
-                        *OperationResult =
-                            SevenZipExtractOperationResultDataError;
-                    }
-                    break;
-                }
-
-                if (0 == NextPage)
-                {
-                    *OperationResult = SevenZipExtractOperationResultDataError;
-                    return S_OK;
-                }
-                CurrentPage = NextPage;
-            }
-
-            if (0 != RemainingBytes)
-            {
-                *OperationResult = SevenZipExtractOperationResultDataError;
-            }
-
-            return S_OK;
-        }
-
-        HRESULT ExtractV2File(
-            _In_ ZealfsItem const& Item,
-            _In_opt_ ISequentialOutStream* OutputStream,
-            _In_ IArchiveExtractCallback* ExtractCallback,
-            _Inout_ std::vector<std::uint8_t>& PageBuffer,
-            _Inout_ PMO_UINT64 Completed,
-            _Out_ PINT32 OperationResult)
-        {
-            *OperationResult = SevenZipExtractOperationResultSuccess;
-            if (0 == Item.Size)
-            {
-                return S_OK;
-            }
-
-            std::uint32_t ExpectedPages =
-                this->GetExpectedFilePageCount(Item.Size, Item.StartPage);
             std::uint16_t CurrentPage = Item.StartPage;
-            std::uint32_t RemainingBytes = Item.Size;
+            std::uint32_t Remaining = Item.Size;
             std::set<std::uint16_t> VisitedPages;
-
-            for (std::uint32_t PageStep = 0;
-                PageStep < ExpectedPages && RemainingBytes > 0;
-                ++PageStep)
+            while (Remaining)
             {
+                NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE Block = {};
                 if (!this->IsValidDataPage(CurrentPage) ||
-                    !VisitedPages.insert(CurrentPage).second)
+                    !VisitedPages.insert(CurrentPage).second ||
+                    !this->GetPageByteOffset(CurrentPage, &Block.Offset))
                 {
-                    *OperationResult = SevenZipExtractOperationResultDataError;
-                    return S_OK;
-                }
-
-                MO_UINT64 PageOffset = 0;
-                if (!this->GetPageByteOffset(CurrentPage, &PageOffset))
-                {
-                    *OperationResult = SevenZipExtractOperationResultDataError;
-                    return S_OK;
-                }
-
-                if (S_OK != this->ReadFileStream(
-                    PageOffset,
-                    PageBuffer.data(),
-                    this->m_PageSize))
-                {
-                    *OperationResult = SevenZipExtractOperationResultDataError;
-                    return S_OK;
-                }
-
-                std::uint32_t ChunkSize = (std::min)(
-                    RemainingBytes,
-                    this->m_PageSize);
-
-                if (OutputStream)
-                {
-                    std::uint32_t WrittenTotal = 0;
-                    while (WrittenTotal < ChunkSize)
-                    {
-                        UINT32 ProceededSize = 0;
-                        HRESULT hr = OutputStream->Write(
-                            &PageBuffer[WrittenTotal],
-                            ChunkSize - WrittenTotal,
-                            &ProceededSize);
-                        if (FAILED(hr))
-                        {
-                            return hr;
-                        }
-                        if (0 == ProceededSize)
-                        {
-                            return E_FAIL;
-                        }
-                        WrittenTotal += ProceededSize;
-                    }
-                }
-
-                RemainingBytes -= ChunkSize;
-                if (!::MoMileFixedIntegerCheckedAddition64(
-                    Completed,
-                    MO_FALSE,
-                    *Completed,
-                    ChunkSize))
-                {
-                    *OperationResult = SevenZipExtractOperationResultDataError;
-                    return S_OK;
-                }
-
-                UINT64 CompletedValue = *Completed;
-                HRESULT hr = ExtractCallback->SetCompleted(&CompletedValue);
-                if (FAILED(hr))
-                {
-                    return hr;
-                }
-
-                std::uint16_t NextPage = this->GetV2NextPage(CurrentPage);
-                if (0 == RemainingBytes)
-                {
-                    if (0 != NextPage)
-                    {
-                        *OperationResult =
-                            SevenZipExtractOperationResultDataError;
-                    }
                     break;
                 }
 
-                if (0 == NextPage)
+                if (Version1)
                 {
-                    *OperationResult = SevenZipExtractOperationResultDataError;
-                    return S_OK;
+                    MO_UINT8 NextPage = 0;
+                    HRESULT hr = this->ReadFileStream(
+                        Block.Offset,
+                        &NextPage,
+                        sizeof(NextPage));
+                    if (S_OK != hr)
+                    {
+                        return hr;
+                    }
+                    CurrentPage = this->ReadUInt8(&NextPage);
+                    Block.Offset += MO_FIELD_OFFSET(ZEALFS_V1_FILE_PAGE, Data);
                 }
-                CurrentPage = NextPage;
+                else
+                {
+                    CurrentPage = this->GetV2NextPage(CurrentPage);
+                }
+
+                std::uint32_t Size = MO_MIN(Remaining, PayloadSize);
+                Block.Size = Size;
+                Item.Blocks.push_back(Block);
+                Remaining -= Size;
             }
 
-            if (0 != RemainingBytes)
-            {
-                *OperationResult = SevenZipExtractOperationResultDataError;
-            }
-
+            // Keep the readable prefix of a broken chain for extraction.
+            Item.HasDataError = Remaining || CurrentPage;
             return S_OK;
         }
 
@@ -1195,11 +967,23 @@ namespace NanaZip::Codecs::Archive
             }
 
             this->m_Items.reserve(this->m_TemporaryItems.size());
-            for (auto const& Entry : this->m_TemporaryItems)
+            for (auto& Entry : this->m_TemporaryItems)
             {
-                this->m_Items.push_back(Entry.second);
+                ZealfsItem& Item = Entry.second;
+                if (!Item.IsDirectory)
+                {
+                    HRESULT hr = this->BuildFileBlockList(Item);
+                    if (S_OK != hr)
+                    {
+                        this->Close();
+                        return hr;
+                    }
+                }
+                this->m_Items.push_back(std::move(Item));
             }
             this->m_TemporaryItems.clear();
+            this->m_V2Fat.clear();
+            this->m_PagesBitmap.clear();
 
             if (OpenCallback)
             {
@@ -1208,7 +992,7 @@ namespace NanaZip::Codecs::Archive
                 HRESULT CallbackResult = OpenCallback->SetTotal(
                     &TotalFiles,
                     &TotalBytes);
-                if (FAILED(CallbackResult))
+                if (S_OK != CallbackResult)
                 {
                     this->Close();
                     return CallbackResult;
@@ -1262,17 +1046,17 @@ namespace NanaZip::Codecs::Archive
             _In_ PROPID PropId,
             _Inout_ LPPROPVARIANT Value)
         {
+            if (!this->m_IsInitialized)
+            {
+                return S_FALSE;
+            }
+
             if (!Value)
             {
                 return E_INVALIDARG;
             }
 
             ::PropVariantClear(Value);
-
-            if (!this->m_IsInitialized)
-            {
-                return S_FALSE;
-            }
 
             if (!(Index < this->m_Items.size()))
             {
@@ -1360,152 +1144,105 @@ namespace NanaZip::Codecs::Archive
                 return E_INVALIDARG;
             }
 
-            const bool AllFilesMode = (static_cast<UINT32>(-1) == NumItems);
-            if (AllFilesMode)
-            {
-                NumItems = static_cast<UINT32>(this->m_Items.size());
-            }
-            else if (NumItems > 0 && !Indices)
-            {
-                return E_INVALIDARG;
-            }
-
-            MO_UINT64 TotalSize = 0;
-            for (UINT32 i = 0; i < NumItems; ++i)
-            {
-                UINT32 ActualIndex = AllFilesMode ? i : Indices[i];
-                if (ActualIndex >= this->m_Items.size())
-                {
-                    return E_INVALIDARG;
-                }
-
-                ZealfsItem const& Item = this->m_Items[ActualIndex];
-                if (!Item.IsDirectory &&
-                    !::MoMileFixedIntegerCheckedAddition64(
-                        &TotalSize,
-                        MO_FALSE,
-                        TotalSize,
-                        Item.Size))
-                {
-                    return E_ABORT;
-                }
-            }
-
-            HRESULT hr = ExtractCallback->SetTotal(TotalSize);
-            if (FAILED(hr))
-            {
-                return hr;
-            }
-
             INT32 AskMode = TestMode
                 ? SevenZipExtractAskModeTest
                 : SevenZipExtractAskModeExtract;
 
-            std::vector<std::uint8_t> V2PageBuffer;
-            if (ZEALFS_V2_VERSION == this->m_Version)
+            const bool AllFilesMode =
+                static_cast<UINT32>(-1) == NumItems;
+            if (AllFilesMode)
             {
-                V2PageBuffer.resize(this->m_PageSize);
+                NumItems = static_cast<UINT32>(this->m_Items.size());
+            }
+            else if (NumItems && !Indices)
+            {
+                return E_INVALIDARG;
             }
 
-            MO_UINT64 Completed = 0;
+            UINT64 TotalSize = 0;
             for (UINT32 i = 0; i < NumItems; ++i)
             {
-                UINT64 CompletedValue = Completed;
-                hr = ExtractCallback->SetCompleted(&CompletedValue);
-                if (FAILED(hr))
+                UINT32 ActualFileIndex = AllFilesMode ? i : Indices[i];
+                if (ActualFileIndex >= this->m_Items.size())
+                {
+                    return E_INVALIDARG;
+                }
+                TotalSize += this->m_Items[ActualFileIndex].Size;
+            }
+
+            HRESULT hr = ExtractCallback->SetTotal(TotalSize);
+            if (S_OK != hr)
+            {
+                return hr;
+            }
+
+            UINT64 TotalCompleted = 0;
+
+            for (UINT32 i = 0; i < NumItems; ++i)
+            {
+                UINT32 ActualFileIndex = AllFilesMode ? i : Indices[i];
+                ZealfsItem const& Item = this->m_Items[ActualFileIndex];
+
+                hr = ExtractCallback->SetCompleted(&TotalCompleted);
+                if (S_OK != hr)
                 {
                     return hr;
                 }
-
-                UINT32 ActualIndex = AllFilesMode ? i : Indices[i];
-                ZealfsItem const& Item = this->m_Items[ActualIndex];
 
                 ISequentialOutStream* OutputStream = nullptr;
                 hr = ExtractCallback->GetStream(
-                    ActualIndex,
+                    ActualFileIndex,
                     &OutputStream,
                     AskMode);
-                if (FAILED(hr))
+                if (S_OK == hr)
                 {
-                    return hr;
-                }
-
-                if (Item.IsDirectory)
-                {
-                    if (OutputStream)
+                    if (!OutputStream && !TestMode && !Item.IsDirectory)
                     {
-                        OutputStream->Release();
-                        OutputStream = nullptr;
+                        TotalCompleted += Item.Size;
+                        continue;
                     }
                     hr = ExtractCallback->PrepareOperation(AskMode);
-                    if (FAILED(hr))
-                    {
-                        return hr;
-                    }
-                    hr = ExtractCallback->SetOperationResult(
-                        SevenZipExtractOperationResultSuccess);
-                    if (FAILED(hr))
-                    {
-                        return hr;
-                    }
-                    continue;
                 }
 
-                if (!OutputStream && !TestMode)
+                INT32 Result = SevenZipExtractOperationResultSuccess;
+                if (S_OK == hr && !Item.IsDirectory)
                 {
-                    ::MoMileFixedIntegerCheckedAddition64(
-                        &Completed,
-                        MO_FALSE,
-                        Completed,
-                        Item.Size);
-                    continue;
-                }
-
-                hr = ExtractCallback->PrepareOperation(AskMode);
-                if (FAILED(hr))
-                {
-                    if (OutputStream)
-                    {
-                        OutputStream->Release();
-                    }
-                    return hr;
-                }
-
-                INT32 OperationResult = SevenZipExtractOperationResultSuccess;
-                HRESULT ExtractHr = S_OK;
-                if (ZEALFS_V1_VERSION == this->m_Version)
-                {
-                    ExtractHr = this->ExtractV1File(
-                        Item,
-                        OutputStream,
+                    UINT64 NumberOfBytesWritten = 0;
+                    hr = ::NanaZipCodecsExtractArchiveFileItem(
+                        this->m_FileStream,
+                        Item.Blocks.data(),
+                        Item.Blocks.size(),
+                        TestMode ? nullptr : OutputStream,
                         ExtractCallback,
-                        &Completed,
-                        &OperationResult);
+                        TotalCompleted,
+                        &NumberOfBytesWritten,
+                        &Result);
+                    TotalCompleted += NumberOfBytesWritten;
+                    if (FAILED(hr) &&
+                        SevenZipExtractOperationResultUnavailable == Result &&
+                        E_ABORT != hr &&
+                        E_OUTOFMEMORY != hr)
+                    {
+                        hr = S_OK;
+                    }
+                    if (S_OK == hr &&
+                        SevenZipExtractOperationResultSuccess == Result &&
+                        Item.HasDataError)
+                    {
+                        Result = SevenZipExtractOperationResultDataError;
+                    }
                 }
-                else
-                {
-                    ExtractHr = this->ExtractV2File(
-                        Item,
-                        OutputStream,
-                        ExtractCallback,
-                        V2PageBuffer,
-                        &Completed,
-                        &OperationResult);
-                }
-
                 if (OutputStream)
                 {
                     OutputStream->Release();
-                    OutputStream = nullptr;
                 }
-
-                if (FAILED(ExtractHr))
+                if (S_OK != hr)
                 {
-                    return ExtractHr;
+                    return hr;
                 }
 
-                hr = ExtractCallback->SetOperationResult(OperationResult);
-                if (FAILED(hr))
+                hr = ExtractCallback->SetOperationResult(Result);
+                if (S_OK != hr)
                 {
                     return hr;
                 }
