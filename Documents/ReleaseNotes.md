@@ -48,7 +48,7 @@ For preview-only releases, please see
 - Synchronize the LZ4 implementations to 1.11.1.
   (https://github.com/lz4/lz4/releases/tag/v1.11.1)
 - Synchronize the Lizard implementation to v2.2
-  https://github.com/inikep/lizard/releases/tag/v2.2.
+  (https://github.com/inikep/lizard/releases/tag/v2.2).
 - Update Brazilian Portuguese translation. (Contributed by maisondasilva.)
 - Update Italian translations. (Contributed by maisondasilva.)
 - Update Simplified Chinese translation. (Contributed by 刘湘鹏.)
