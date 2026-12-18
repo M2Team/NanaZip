@@ -15,16 +15,13 @@
 
 #include <Mile.Mobility.Utilities.FixedInteger.h>
 
-#include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <mutex>
 #include <string>
 #include <vector>
 
 namespace
 {
-    const std::uint32_t g_BufferSize = 1U << 16;
     const wchar_t g_StreamName[] = L"WofCompressedData";
     const wchar_t g_Xml[] = L"\xFEFF<WIM><IMAGE INDEX=\"1\"/></WIM>";
 
@@ -56,6 +53,28 @@ namespace
     const std::size_t g_PropertyItemsCount =
         sizeof(g_PropertyItems) / sizeof(*g_PropertyItems);
 
+    HRESULT WriteWimMetadata(
+        _In_ ISequentialOutStream* OutputStream,
+        _In_ const void* Data,
+        _In_ UINT32 Size)
+    {
+        UINT32 Written = 0;
+        while (Written < Size)
+        {
+            UINT32 Processed = 0;
+            HRESULT hr = OutputStream->Write(
+                static_cast<const BYTE*>(Data) + Written,
+                Size - Written,
+                &Processed);
+            if (S_OK != hr || !Processed)
+            {
+                return S_OK == hr ? E_FAIL : hr;
+            }
+            Written += Processed;
+        }
+        return S_OK;
+    }
+
     struct WofChunkTable
     {
         std::uint64_t Size = 0;
@@ -82,13 +101,11 @@ namespace NanaZip::Codecs::Archive
 
         IInStream* m_FileStream = nullptr;
         bool m_IsInitialized = false;
-        std::uint64_t m_PhysicalSize = 0;
+        NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE m_Payload = {};
         std::uint64_t m_UnpackSize = 0;
-        std::uint64_t m_StreamSize = 0;
         WOF_WIM_HEADER m_Header = {};
         std::vector<std::uint8_t> m_Trailer;
         std::wstring m_Path;
-        std::mutex m_Lock;
 
     private:
 
@@ -121,13 +138,12 @@ namespace NanaZip::Codecs::Archive
             _Out_ PVOID Buffer,
             _In_ std::size_t BytesToRead)
         {
-            if (Offset > this->m_PhysicalSize ||
-                BytesToRead > this->m_PhysicalSize - Offset)
+            if (Offset > this->m_Payload.Size ||
+                BytesToRead > this->m_Payload.Size - Offset)
             {
                 return S_FALSE;
             }
 
-            std::lock_guard<std::mutex> Guard(this->m_Lock);
             HRESULT hr = this->m_FileStream->Seek(
                 static_cast<INT64>(Offset),
                 STREAM_SEEK_SET,
@@ -445,19 +461,16 @@ namespace NanaZip::Codecs::Archive
         {
             // There is no signature or table length in the alternate stream.
             // Test possible ends of the cumulative offsets, not file names.
-            std::vector<std::uint8_t> Buffer(WOF_LZX_CHUNK_SIZE);
-            std::vector<std::uint8_t> Page(4096);
+            BYTE Buffer[WOF_LZX_CHUNK_SIZE];
+            BYTE Page[4096];
             WofChunkTable Table;
             std::uint32_t Width = sizeof(WOF_CHUNK_OFFSET32);
-            while (Table.Size < this->m_PhysicalSize)
+            while (Table.Size < this->m_Payload.Size)
             {
-                std::size_t Size = (std::min)(
-                    this->m_PhysicalSize - Table.Size,
-                    Page.size());
-                HRESULT hr = this->ReadFileStream(
-                    Table.Size,
-                    Page.data(),
-                    Size);
+                std::size_t Size = MO_MIN(
+                    this->m_Payload.Size - Table.Size,
+                    sizeof(Page));
+                HRESULT hr = this->ReadFileStream(Table.Size, Page, Size);
                 if (S_OK != hr)
                 {
                     return hr;
@@ -465,23 +478,23 @@ namespace NanaZip::Codecs::Archive
                 // Two chunks have one 32-bit offset. The next four bytes
                 // may be zero code lengths, not the high word of an offset.
                 if (!Table.Size &&
-                    this->m_PhysicalSize >= UINT32_MAX / WOF_LZX_CHUNK_SIZE *
+                    this->m_Payload.Size >= UINT32_MAX / WOF_LZX_CHUNK_SIZE *
                         sizeof(WOF_CHUNK_OFFSET64) &&
-                    !this->ReadUInt32(Page.data() + sizeof(WOF_CHUNK_OFFSET32)))
+                    !this->ReadUInt32(Page + sizeof(WOF_CHUNK_OFFSET32)))
                 {
                     Width = sizeof(WOF_CHUNK_OFFSET64);
                 }
                 for (std::size_t Index = 0; Index < Size; Index += Width)
                 {
                     std::uint64_t Tail =
-                        this->m_PhysicalSize - Table.Size - Table.End;
+                        this->m_Payload.Size - Table.Size - Table.End;
                     if (Tail <= WOF_LZX_CHUNK_SIZE)
                     {
                         hr = this->CheckLayout(
                             Table,
                             Width,
                             static_cast<std::uint32_t>(Tail),
-                            Buffer.data());
+                            Buffer);
                         if (S_FALSE != hr)
                         {
                             return hr;
@@ -491,12 +504,12 @@ namespace NanaZip::Codecs::Archive
                     {
                         return S_FALSE;
                     }
-                    const std::uint8_t* Entry = Page.data() + Index;
+                    const std::uint8_t* Entry = Page + Index;
                     std::uint64_t Next = Width == sizeof(WOF_CHUNK_OFFSET32)
                         ? this->ReadUInt32(Entry) : this->ReadUInt64(Entry);
                     if (Next <= Table.End ||
                         Next - Table.End > WOF_LZX_CHUNK_SIZE ||
-                        Next >= this->m_PhysicalSize - Table.Size - Width)
+                        Next >= this->m_Payload.Size - Table.Size - Width)
                     {
                         return S_FALSE;
                     }
@@ -507,7 +520,7 @@ namespace NanaZip::Codecs::Archive
                         Table.SmallestSize = Packed;
                         Table.SmallestOffset = Table.End;
                     }
-                    Table.LargestSize = (std::max)(Table.LargestSize, Packed);
+                    Table.LargestSize = MO_MAX(Table.LargestSize, Packed);
                     Table.Size += Width;
                     Table.End = Next;
                 }
@@ -578,7 +591,7 @@ namespace NanaZip::Codecs::Archive
             WOF_WIM_STREAM Streams[2] = {};
             Header.OffsetTable.PackSizeAndFlags =
                 sizeof(Streams) | WOF_WIM_RESOURCE_METADATA;
-            Header.OffsetTable.Offset = sizeof(Header) + this->m_PhysicalSize;
+            Header.OffsetTable.Offset = sizeof(Header) + this->m_Payload.Size;
             Header.OffsetTable.UnpackSize = sizeof(Streams);
 
             WOF_WIM_DIRECTORY_ENTRY File = {};
@@ -601,7 +614,7 @@ namespace NanaZip::Codecs::Archive
             Streams[1].Id = File.FileId;
             Streams[1].ReferenceCount = 1;
             Streams[1].Resource.PackSizeAndFlags =
-                this->m_PhysicalSize | WOF_WIM_RESOURCE_COMPRESSED;
+                this->m_Payload.Size | WOF_WIM_RESOURCE_COMPRESSED;
             Streams[1].Resource.Offset = sizeof(Header);
             Streams[1].Resource.UnpackSize = this->m_UnpackSize;
 
@@ -618,112 +631,6 @@ namespace NanaZip::Codecs::Archive
             std::memcpy(Entry, &File, sizeof(File));
             std::memcpy(Entry + sizeof(File), Name.data(), File.FileNameLength);
             std::memcpy(Trailer + MetadataSize, g_Xml, sizeof(g_Xml));
-            this->m_StreamSize = Header.Xml.Offset + sizeof(g_Xml);
-            return S_OK;
-        }
-
-        HRESULT ReadImage(
-            _In_ std::uint64_t Position,
-            _Out_ PBYTE Buffer,
-            _In_ std::uint32_t Size)
-        {
-            if (Position < sizeof(this->m_Header))
-            {
-                const std::uint8_t* Header =
-                    reinterpret_cast<const std::uint8_t*>(&this->m_Header);
-                std::size_t Length = (std::min<std::size_t>)(
-                    Size,
-                    sizeof(this->m_Header) - Position);
-                std::memcpy(Buffer, Header + Position, Length);
-                Position += Length;
-                Buffer += Length;
-                Size -= static_cast<std::uint32_t>(Length);
-            }
-            if (!Size)
-            {
-                return S_OK;
-            }
-            Position -= sizeof(this->m_Header);
-            if (Position < this->m_PhysicalSize)
-            {
-                std::uint32_t Length = static_cast<std::uint32_t>(
-                    (std::min<std::uint64_t>)(
-                        Size,
-                        this->m_PhysicalSize - Position));
-                HRESULT hr = this->ReadFileStream(Position, Buffer, Length);
-                if (S_OK != hr)
-                {
-                    return hr;
-                }
-                Position += Length;
-                Buffer += Length;
-                Size -= Length;
-            }
-            if (Size)
-            {
-                std::memcpy(
-                    Buffer,
-                    this->m_Trailer.data() + (Position - this->m_PhysicalSize),
-                    Size);
-            }
-            return S_OK;
-        }
-
-        HRESULT ExtractItemData(
-            _In_opt_ ISequentialOutStream* OutputStream,
-            _In_ IArchiveExtractCallback* ExtractCallback,
-            _Out_ PINT32 OutOperationResult)
-        {
-            *OutOperationResult = SevenZipExtractOperationResultSuccess;
-            std::vector<std::uint8_t> Buffer(g_BufferSize);
-            std::uint64_t Position = 0;
-            while (Position < this->m_StreamSize)
-            {
-                std::uint32_t Size = static_cast<std::uint32_t>((std::min)(
-                    this->m_StreamSize - Position,
-                    Buffer.size()));
-                HRESULT hr = this->ReadImage(Position, Buffer.data(), Size);
-                if (FAILED(hr))
-                {
-                    return hr;
-                }
-                if (S_OK != hr)
-                {
-                    *OutOperationResult =
-                        SevenZipExtractOperationResultDataError;
-                    return S_OK;
-                }
-                if (OutputStream)
-                {
-                    std::uint32_t Written = 0;
-                    while (Written < Size)
-                    {
-                        std::uint32_t Processed = 0;
-                        hr = OutputStream->Write(
-                            Buffer.data() + Written,
-                            Size - Written,
-                            &Processed);
-                        if (S_OK != hr)
-                        {
-                            return hr;
-                        }
-                        if (!Processed || Processed > Size - Written)
-                        {
-                            return E_FAIL;
-                        }
-                        Written += Processed;
-                    }
-                }
-                Position += Size;
-                if (Position < this->m_StreamSize)
-                {
-                    hr = ExtractCallback->SetCompleted(&Position);
-                    if (S_OK != hr)
-                    {
-                        return hr;
-                    }
-                }
-            }
             return S_OK;
         }
 
@@ -765,7 +672,7 @@ namespace NanaZip::Codecs::Archive
 
             this->m_FileStream = Stream;
             this->m_FileStream->AddRef();
-            this->m_PhysicalSize = BundleSize;
+            this->m_Payload.Size = BundleSize;
             if (OpenCallback)
             {
                 hr = OpenCallback->SetTotal(nullptr, &BundleSize);
@@ -796,9 +703,8 @@ namespace NanaZip::Codecs::Archive
         HRESULT STDMETHODCALLTYPE Close()
         {
             this->m_IsInitialized = false;
-            this->m_PhysicalSize = 0;
+            this->m_Payload = {};
             this->m_UnpackSize = 0;
-            this->m_StreamSize = 0;
             this->m_Header = {};
             this->m_Trailer.clear();
             this->m_Path.clear();
@@ -868,13 +774,14 @@ namespace NanaZip::Codecs::Archive
             }
             case SevenZipArchiveSize:
             {
-                Value->uhVal.QuadPart = this->m_StreamSize;
+                Value->uhVal.QuadPart = this->m_Header.Xml.Offset +
+                    sizeof(g_Xml);
                 Value->vt = VT_UI8;
                 break;
             }
             case SevenZipArchivePackSize:
             {
-                Value->uhVal.QuadPart = this->m_PhysicalSize;
+                Value->uhVal.QuadPart = this->m_Payload.Size;
                 Value->vt = VT_UI8;
                 break;
             }
@@ -910,15 +817,16 @@ namespace NanaZip::Codecs::Archive
                 return E_INVALIDARG;
             }
 
-            std::uint64_t TotalSize = NumItems ? this->m_StreamSize : 0;
+            std::uint64_t TotalSize = NumItems
+                ? this->m_Header.Xml.Offset + sizeof(g_Xml) : 0;
             HRESULT hr = ExtractCallback->SetTotal(TotalSize);
             if (S_OK != hr)
             {
                 return hr;
             }
 
-            std::uint64_t Completed = 0;
-            hr = ExtractCallback->SetCompleted(&Completed);
+            UINT64 TotalCompleted = 0;
+            hr = ExtractCallback->SetCompleted(&TotalCompleted);
             if (S_OK != hr || !NumItems)
             {
                 return hr;
@@ -934,18 +842,58 @@ namespace NanaZip::Codecs::Archive
                 return ExtractCallback->SetCompleted(&TotalSize);
             }
 
-            std::int32_t OperationResult =
-                SevenZipExtractOperationResultSuccess;
             if (S_OK == hr)
             {
                 hr = ExtractCallback->PrepareOperation(AskMode);
             }
+            if (S_OK == hr && !TestMode)
+            {
+                hr = ::WriteWimMetadata(
+                    OutputStream,
+                    &this->m_Header,
+                    sizeof(this->m_Header));
+            }
             if (S_OK == hr)
             {
-                hr = this->ExtractItemData(
+                TotalCompleted = sizeof(this->m_Header);
+                hr = ExtractCallback->SetCompleted(&TotalCompleted);
+            }
+
+            INT32 Result = SevenZipExtractOperationResultSuccess;
+            if (S_OK == hr)
+            {
+                UINT64 NumberOfBytesWritten = 0;
+                hr = ::NanaZipCodecsExtractArchiveFileItem(
+                    this->m_FileStream,
+                    &this->m_Payload,
+                    1,
                     TestMode ? nullptr : OutputStream,
                     ExtractCallback,
-                    &OperationResult);
+                    TotalCompleted,
+                    &NumberOfBytesWritten,
+                    &Result);
+                TotalCompleted += NumberOfBytesWritten;
+                if (S_FALSE == hr &&
+                    SevenZipExtractOperationResultUnavailable == Result)
+                {
+                    Result = SevenZipExtractOperationResultDataError;
+                    hr = S_OK;
+                }
+            }
+            if (S_OK == hr && SevenZipExtractOperationResultSuccess == Result)
+            {
+                if (!TestMode)
+                {
+                    hr = ::WriteWimMetadata(
+                        OutputStream,
+                        this->m_Trailer.data(),
+                        static_cast<UINT32>(this->m_Trailer.size()));
+                }
+                if (S_OK == hr)
+                {
+                    TotalCompleted += this->m_Trailer.size();
+                    hr = ExtractCallback->SetCompleted(&TotalCompleted);
+                }
             }
             if (OutputStream)
             {
@@ -956,13 +904,7 @@ namespace NanaZip::Codecs::Archive
                 return hr;
             }
 
-            hr = ExtractCallback->SetOperationResult(OperationResult);
-            if (S_OK != hr)
-            {
-                return hr;
-            }
-
-            return ExtractCallback->SetCompleted(&TotalSize);
+            return ExtractCallback->SetOperationResult(Result);
         }
 
         HRESULT STDMETHODCALLTYPE GetArchiveProperty(
@@ -985,7 +927,7 @@ namespace NanaZip::Codecs::Archive
             {
             case SevenZipArchivePhysicalSize:
             {
-                Value->uhVal.QuadPart = this->m_PhysicalSize;
+                Value->uhVal.QuadPart = this->m_Payload.Size;
                 Value->vt = VT_UI8;
                 break;
             }
