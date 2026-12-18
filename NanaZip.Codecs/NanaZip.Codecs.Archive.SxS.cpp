@@ -22,11 +22,8 @@
 #include <msdelta.h>
 #pragma warning(pop)
 
-#include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <map>
-#include <mutex>
 #include <string>
 #include <vector>
 
@@ -97,13 +94,8 @@ namespace NanaZip::Codecs::Archive
         LPCWSTR m_Error = nullptr;
         std::uint32_t m_Signature = 0;
         FILETIME m_ModifiedTime = {};
-        DELTA_OUTPUT m_Target = {};
         DECOMPRESSOR_HANDLE m_Decompressor = nullptr;
-        // Keys are exclusive ends in the uncompressed file.
-        std::map<std::uint64_t, SxSBlock> m_Blocks;
-        std::uint64_t m_CachedEnd = 0;
-        std::vector<std::uint8_t> m_BlockData;
-        std::mutex m_Lock;
+        std::vector<SxSBlock> m_Blocks;
 
     private:
 
@@ -196,11 +188,8 @@ namespace NanaZip::Codecs::Archive
                 Item.Offset = Offset;
                 Item.PackSize = Packed;
                 Item.Size = Size;
+                this->m_Blocks.push_back(Item);
                 Position += Size;
-                this->m_Blocks.emplace_hint(
-                    this->m_Blocks.end(),
-                    Position,
-                    Item);
                 Offset += Packed;
                 this->m_PackSize += Packed;
                 if (OpenCallback)
@@ -231,9 +220,7 @@ namespace NanaZip::Codecs::Archive
             // MSDelta only needs the PA header for listing. Read the whole
             // delta when data is requested, not during format detection.
             std::uint8_t Data[512];
-            std::size_t Size = (std::min<std::uint64_t>)(
-                this->m_PhysicalSize,
-                sizeof(Data));
+            std::size_t Size = MO_MIN(this->m_PhysicalSize, sizeof(Data));
             HRESULT hr = this->ReadFileStream(
                 this->m_FileStream,
                 this->m_PhysicalSize,
@@ -296,6 +283,12 @@ namespace NanaZip::Codecs::Archive
             {
                 return S_FALSE;
             }
+            // One complete delta, including one with an empty target.
+            SxSBlock Block = {};
+            Block.Offset = Offset;
+            Block.PackSize = static_cast<std::uint32_t>(this->m_PackSize);
+            Block.Size = static_cast<std::uint32_t>(this->m_Size);
+            this->m_Blocks.push_back(Block);
             return S_OK;
         }
 
@@ -365,156 +358,95 @@ namespace NanaZip::Codecs::Archive
             return S_OK;
         }
 
-        HRESULT DecodeDelta()
+        HRESULT ReadBlock(
+            SxSBlock const& Block,
+            _Out_ PBYTE Packed,
+            _Out_ PBYTE Data)
         {
-            if (this->m_Target.lpStart)
-            {
-                return S_OK;
-            }
-            std::uint64_t BaseSize = 0;
-            if (this->m_SourceStream)
-            {
-                HRESULT hr = this->m_SourceStream->Seek(
-                    0,
-                    STREAM_SEEK_END,
-                    &BaseSize);
-                if (S_OK != hr)
-                {
-                    return hr;
-                }
-                if (BaseSize > g_MaximumDeltaBufferSize)
-                {
-                    return E_OUTOFMEMORY;
-                }
-            }
-            PBYTE Data = static_cast<PBYTE>(::HeapAlloc(
-                ::GetProcessHeap(),
-                0,
-                this->m_PackSize + BaseSize));
-            if (!Data)
-            {
-                return E_OUTOFMEMORY;
-            }
             HRESULT hr = this->ReadFileStream(
                 this->m_FileStream,
                 this->m_PhysicalSize,
-                this->m_PhysicalSize - this->m_PackSize,
-                Data,
-                this->m_PackSize);
+                Block.Offset,
+                Packed,
+                Block.PackSize);
+            if (S_OK != hr)
+            {
+                return hr;
+            }
+            if (this->m_Decompressor)
+            {
+                std::size_t Processed = 0;
+                if (!::Decompress(
+                    this->m_Decompressor,
+                    Packed,
+                    Block.PackSize,
+                    Data,
+                    Block.Size,
+                    &Processed))
+                {
+                    return ERROR_NOT_ENOUGH_MEMORY == ::GetLastError()
+                        ? E_OUTOFMEMORY : S_FALSE;
+                }
+                return Processed == Block.Size ? S_OK : S_FALSE;
+            }
+
             DELTA_INPUT Source = {};
+            PBYTE Base = nullptr;
             if (SXS_DCM_SIGNATURE == this->m_Signature)
             {
                 Source.lpcStart = WCP_SrcManifest;
                 Source.uSize = sizeof(WCP_SrcManifest);
             }
-            else if (S_OK == hr && BaseSize)
+            else if (this->m_SourceStream)
             {
-                Source.lpStart = Data + this->m_PackSize;
-                Source.uSize = BaseSize;
-                hr = this->ReadFileStream(
-                    this->m_SourceStream,
-                    BaseSize,
-                    0,
-                    Source.lpStart,
-                    Source.uSize);
+                std::uint64_t Size = 0;
+                hr = this->m_SourceStream->Seek(0, STREAM_SEEK_END, &Size);
+                if (S_OK != hr)
+                {
+                    return hr;
+                }
+                if (Size > g_MaximumDeltaBufferSize)
+                {
+                    return E_OUTOFMEMORY;
+                }
+                if (Size)
+                {
+                    Base = static_cast<PBYTE>(::HeapAlloc(
+                        ::GetProcessHeap(),
+                        0,
+                        Size));
+                    if (!Base)
+                    {
+                        return E_OUTOFMEMORY;
+                    }
+                    Source.lpStart = Base;
+                    Source.uSize = Size;
+                    hr = this->ReadFileStream(
+                        this->m_SourceStream,
+                        Size,
+                        0,
+                        Base,
+                        Size);
+                }
             }
             DELTA_INPUT Delta = {};
-            Delta.lpcStart = Data;
-            Delta.uSize = this->m_PackSize;
-            DELTA_OUTPUT Target = {};
-            if (S_OK == hr &&
-                !::ApplyDeltaB(DELTA_FLAG_NONE, Source, Delta, &Target))
+            Delta.lpcStart = Packed;
+            Delta.uSize = Block.PackSize;
+            if (S_OK == hr && !::ApplyDeltaProvidedB(
+                DELTA_FLAG_NONE,
+                Source,
+                Delta,
+                Data,
+                Block.Size))
             {
                 hr = ERROR_NOT_ENOUGH_MEMORY == ::GetLastError()
                     ? E_OUTOFMEMORY : S_FALSE;
             }
-            ::HeapFree(::GetProcessHeap(), 0, Data);
-            if (S_OK != hr)
+            if (Base)
             {
-                return hr;
+                ::HeapFree(::GetProcessHeap(), 0, Base);
             }
-            if (Target.uSize != this->m_Size)
-            {
-                ::DeltaFree(Target.lpStart);
-                return S_FALSE;
-            }
-            this->m_Target = Target;
-            return S_OK;
-        }
-
-        HRESULT ReadBlock(SxSBlock const& Block)
-        {
-            std::vector<std::uint8_t> Packed(Block.PackSize);
-            HRESULT hr = this->ReadFileStream(
-                this->m_FileStream,
-                this->m_PhysicalSize,
-                Block.Offset,
-                Packed.data(),
-                Packed.size());
-            if (S_OK != hr)
-            {
-                return hr;
-            }
-            this->m_BlockData.resize(Block.Size);
-            std::size_t Processed = 0;
-            if (!::Decompress(
-                this->m_Decompressor,
-                Packed.data(),
-                Packed.size(),
-                this->m_BlockData.data(),
-                Block.Size,
-                &Processed))
-            {
-                return ERROR_NOT_ENOUGH_MEMORY == ::GetLastError()
-                    ? E_OUTOFMEMORY : S_FALSE;
-            }
-            return Processed == Block.Size ? S_OK : S_FALSE;
-        }
-
-        HRESULT ReadData(
-            _In_ std::uint64_t Position,
-            _Out_ PBYTE Buffer,
-            _In_ std::uint32_t Size)
-        {
-            std::lock_guard<std::mutex> Guard(this->m_Lock);
-            if (!this->m_Decompressor)
-            {
-                HRESULT hr = this->DecodeDelta();
-                if (S_OK == hr && Size)
-                {
-                    std::memcpy(
-                        Buffer,
-                        static_cast<PBYTE>(this->m_Target.lpStart) + Position,
-                        Size);
-                }
-                return hr;
-            }
-            while (Size)
-            {
-                auto Entry = this->m_Blocks.upper_bound(Position);
-                SxSBlock const& Block = Entry->second;
-                if (this->m_CachedEnd != Entry->first)
-                {
-                    this->m_CachedEnd = 0;
-                    HRESULT hr = this->ReadBlock(Block);
-                    if (S_OK != hr)
-                    {
-                        return hr;
-                    }
-                    this->m_CachedEnd = Entry->first;
-                }
-                std::uint32_t Remaining = static_cast<std::uint32_t>(
-                    Entry->first - Position);
-                std::uint32_t Length = (std::min)(Size, Remaining);
-                std::memcpy(
-                    Buffer,
-                    this->m_BlockData.data() + (Block.Size - Remaining),
-                    Length);
-                Size -= Length;
-                Position += Length;
-                Buffer += Length;
-            }
-            return S_OK;
+            return hr;
         }
 
         HRESULT ExtractItemData(
@@ -530,56 +462,51 @@ namespace NanaZip::Codecs::Archive
             }
 
             *OutOperationResult = SevenZipExtractOperationResultSuccess;
-            std::vector<std::uint8_t> Buffer(g_BufferSize);
-            std::uint64_t Position = 0;
-            // A delta with an empty target still needs to be decoded.
-            do
+            UINT64 TotalCompleted = 0;
+            for (SxSBlock const& Block : this->m_Blocks)
             {
-                std::uint32_t Size = static_cast<std::uint32_t>((std::min)(
-                    this->m_Size - Position,
-                    Buffer.size()));
-                HRESULT hr = this->ReadData(Position, Buffer.data(), Size);
-                if (FAILED(hr))
+                PBYTE Buffer = static_cast<PBYTE>(::HeapAlloc(
+                    ::GetProcessHeap(),
+                    0,
+                    Block.PackSize + Block.Size));
+                if (!Buffer)
                 {
-                    return hr;
+                    return E_OUTOFMEMORY;
                 }
-                if (S_OK != hr)
+                PBYTE Data = Buffer + Block.PackSize;
+                HRESULT hr = this->ReadBlock(Block, Buffer, Data);
+                if (S_FALSE == hr)
                 {
+                    ::HeapFree(::GetProcessHeap(), 0, Buffer);
                     *OutOperationResult =
                         SevenZipExtractOperationResultDataError;
                     return S_OK;
                 }
-                if (OutputStream)
+                std::uint32_t Remaining = Block.Size;
+                while (S_OK == hr && Remaining)
                 {
-                    std::uint32_t Written = 0;
-                    while (Written < Size)
+                    UINT32 Size = MO_MIN(Remaining, g_BufferSize);
+                    UINT32 Processed = Size;
+                    if (OutputStream)
                     {
-                        std::uint32_t Processed = 0;
-                        hr = OutputStream->Write(
-                            Buffer.data() + Written,
-                            Size - Written,
-                            &Processed);
-                        if (S_OK != hr)
+                        hr = OutputStream->Write(Data, Size, &Processed);
+                        if (S_OK != hr || !Processed)
                         {
-                            return hr;
+                            hr = S_OK == hr ? E_FAIL : hr;
+                            break;
                         }
-                        if (!Processed || Processed > Size - Written)
-                        {
-                            return E_FAIL;
-                        }
-                        Written += Processed;
                     }
+                    Data += Processed;
+                    Remaining -= Processed;
+                    TotalCompleted += Processed;
+                    hr = ExtractCallback->SetCompleted(&TotalCompleted);
                 }
-                Position += Size;
-                if (Position < this->m_Size)
+                ::HeapFree(::GetProcessHeap(), 0, Buffer);
+                if (S_OK != hr)
                 {
-                    hr = ExtractCallback->SetCompleted(&Position);
-                    if (S_OK != hr)
-                    {
-                        return hr;
-                    }
+                    return hr;
                 }
-            } while (Position < this->m_Size);
+            }
             return S_OK;
         }
 
@@ -668,11 +595,6 @@ namespace NanaZip::Codecs::Archive
         HRESULT STDMETHODCALLTYPE Close()
         {
             this->m_IsInitialized = false;
-            if (this->m_Target.lpStart)
-            {
-                ::DeltaFree(this->m_Target.lpStart);
-                this->m_Target = {};
-            }
             if (this->m_Decompressor)
             {
                 ::CloseDecompressor(this->m_Decompressor);
@@ -688,8 +610,6 @@ namespace NanaZip::Codecs::Archive
             this->m_Signature = 0;
             this->m_ModifiedTime = {};
             this->m_Blocks.clear();
-            this->m_CachedEnd = 0;
-            this->m_BlockData.clear();
             if (this->m_SourceStream)
             {
                 this->m_SourceStream->Release();
@@ -869,13 +789,7 @@ namespace NanaZip::Codecs::Archive
                 return hr;
             }
 
-            hr = ExtractCallback->SetOperationResult(OperationResult);
-            if (S_OK != hr)
-            {
-                return hr;
-            }
-
-            return ExtractCallback->SetCompleted(&TotalSize);
+            return ExtractCallback->SetOperationResult(OperationResult);
         }
 
         HRESULT STDMETHODCALLTYPE GetArchiveProperty(
