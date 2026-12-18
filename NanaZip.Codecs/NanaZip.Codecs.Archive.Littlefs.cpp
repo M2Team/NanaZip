@@ -16,10 +16,10 @@
 #include <Mile.Helpers.CppBase.h>
 #include <Mile.Mobility.Utilities.FixedInteger.h>
 
-#include <algorithm>
 #include <cstring>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "Mile.Helpers.Portable.Base.Unstaged.h"
@@ -56,7 +56,6 @@ namespace
     const std::size_t g_PropertyItemsCount =
         sizeof(g_PropertyItems) / sizeof(*g_PropertyItems);
 
-    constexpr std::size_t g_ExtractBufferSize = 1U << 16;
     constexpr std::uint32_t g_MaximumBlockSize = 1U << 24;
     constexpr std::uint64_t g_MaximumSuperBlockScanBytes = 1U << 20;
     constexpr std::uint32_t g_MaximumDirectoryDepth = 256;
@@ -68,9 +67,7 @@ namespace
         std::uint32_t Size = 0;
         std::uint64_t PackSize = 0;
         bool IsDirectory = false;
-        bool IsInline = false;
-        std::uint64_t InlineOffset = 0;
-        std::vector<std::uint32_t> CtzBlocks;
+        std::vector<NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE> Blocks;
     };
 
     struct V2Slot
@@ -151,8 +148,8 @@ namespace
         _In_ std::uint32_t First,
         _In_ std::uint32_t Second)
     {
-        std::uint32_t Low = (std::min)(First, Second);
-        std::uint32_t High = (std::max)(First, Second);
+        std::uint32_t Low = MO_MIN(First, Second);
+        std::uint32_t High = MO_MAX(First, Second);
         return (static_cast<std::uint64_t>(High) << 32) | Low;
     }
 
@@ -381,22 +378,22 @@ namespace NanaZip::Codecs::Archive
                 return S_FALSE;
             }
 
-            if (0 == NumberOfBytesToRead)
+            if (!NumberOfBytesToRead)
             {
                 return S_OK;
             }
 
-            if (SUCCEEDED(this->m_FileStream->Seek(
+            if (S_OK == this->m_FileStream->Seek(
                 static_cast<INT64>(Offset),
                 STREAM_SEEK_SET,
-                nullptr)))
+                nullptr))
             {
                 SIZE_T NumberOfBytesRead = 0;
-                if (SUCCEEDED(::NanaZipCodecsReadInputStream(
+                if (S_OK == ::NanaZipCodecsReadInputStream(
                     this->m_FileStream,
                     Buffer,
                     NumberOfBytesToRead,
-                    &NumberOfBytesRead)))
+                    &NumberOfBytesRead))
                 {
                     if (NumberOfBytesToRead == NumberOfBytesRead)
                     {
@@ -425,81 +422,55 @@ namespace NanaZip::Codecs::Archive
         }
 
         bool BuildCtzBlockList(
-            std::uint32_t HeadBlock,
-            std::uint32_t FileSize,
+            _In_ std::uint32_t HeadBlock,
+            _In_ std::uint32_t FileSize,
             std::vector<bool>& UsedBlocks,
-            std::vector<std::uint32_t>& OutBlocks)
+            std::vector<NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE>& Blocks)
         {
-            if (FileSize > this->m_MaximumFileLength)
+            Blocks.clear();
+            if (!FileSize)
             {
-                return false;
-            }
-
-            if (0 == FileSize)
-            {
-                OutBlocks.clear();
                 return true;
             }
-
-            if (HeadBlock >= this->m_BlockCount)
+            if (FileSize > this->m_MaximumFileLength ||
+                HeadBlock >= this->m_BlockCount)
             {
                 return false;
             }
 
-            std::uint32_t LastByteOffset = FileSize - 1U;
-            std::uint32_t LastIndex = ::ComputeCtzBlockIndex(
+            std::uint32_t LastByteOffset = FileSize - 1;
+            std::uint32_t CurrentIndex = ::ComputeCtzBlockIndex(
                 this->m_BlockSize,
                 &LastByteOffset);
-
-            std::uint64_t BlockCount64 = 0;
-            if (!::MoMileFixedIntegerCheckedAddition64(
-                &BlockCount64,
-                MO_FALSE,
-                LastIndex,
-                1U))
+            if (CurrentIndex >= this->m_BlockCount)
             {
                 return false;
             }
 
-            if (BlockCount64 > this->m_BlockCount)
-            {
-                return false;
-            }
-
-            std::vector<std::uint32_t> Chain(
-                static_cast<std::size_t>(BlockCount64));
+            Blocks.resize(CurrentIndex + 1);
             std::unordered_set<std::uint32_t> SeenInFile;
-            SeenInFile.reserve(Chain.size());
-
+            SeenInFile.reserve(Blocks.size());
             std::uint32_t CurrentBlock = HeadBlock;
-            std::uint32_t CurrentIndex = LastIndex;
-
             while (true)
             {
-                if (CurrentBlock >= this->m_BlockCount ||
+                NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE& Block =
+                    Blocks[CurrentIndex];
+                if (!this->GetBlockByteOffset(CurrentBlock, &Block.Offset) ||
                     !SeenInFile.insert(CurrentBlock).second)
                 {
                     return false;
                 }
-
-                Chain[CurrentIndex] = CurrentBlock;
                 UsedBlocks[CurrentBlock] = true;
 
-                if (0 == CurrentIndex)
+                if (!CurrentIndex)
                 {
                     break;
                 }
 
                 std::uint32_t PointerCount = 2U - (CurrentIndex & 1U);
-                std::uint64_t BlockOffset = 0;
-                if (!this->GetBlockByteOffset(CurrentBlock, &BlockOffset))
-                {
-                    return false;
-                }
-
                 MO_UINT32 RawPointers[2] = {};
                 if (S_OK != this->ReadFileStream(
-                    BlockOffset,
+                    Block.Offset,
                     RawPointers,
                     PointerCount * sizeof(MO_UINT32)))
                 {
@@ -509,13 +480,13 @@ namespace NanaZip::Codecs::Archive
                 if (2U == PointerCount)
                 {
                     std::uint32_t PrevBlock = this->ReadUInt32(&RawPointers[0]);
-                    if (PrevBlock >= this->m_BlockCount ||
+                    if (!this->GetBlockByteOffset(
+                        PrevBlock,
+                        &Blocks[CurrentIndex - 1].Offset) ||
                         !SeenInFile.insert(PrevBlock).second)
                     {
                         return false;
                     }
-
-                    Chain[CurrentIndex - 1U] = PrevBlock;
                     UsedBlocks[PrevBlock] = true;
                 }
 
@@ -524,8 +495,26 @@ namespace NanaZip::Codecs::Archive
                 CurrentIndex -= PointerCount;
             }
 
-            OutBlocks = std::move(Chain);
-            return true;
+            std::uint32_t Remaining = FileSize;
+            for (std::uint32_t Index = 0; Index < Blocks.size(); ++Index)
+            {
+                // Block zero has no skip pointers. All other blocks start
+                // with one pointer plus one per trailing zero in the index.
+                std::uint32_t HeaderSize = Index
+                    ? (::CountTrailingZeros32(Index) + 1U) * sizeof(MO_UINT32)
+                    : 0;
+                if (HeaderSize >= this->m_BlockSize)
+                {
+                    return false;
+                }
+                std::uint32_t Size = MO_MIN(
+                    Remaining,
+                    this->m_BlockSize - HeaderSize);
+                Blocks[Index].Offset += HeaderSize;
+                Blocks[Index].Size = Size;
+                Remaining -= Size;
+            }
+            return !Remaining;
         }
 
         void MarkCtzBlocksUsed(
@@ -533,7 +522,7 @@ namespace NanaZip::Codecs::Archive
             std::uint32_t FileSize,
             std::vector<bool>& UsedBlocks)
         {
-            std::vector<std::uint32_t> Discarded;
+            std::vector<NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE> Discarded;
             this->BuildCtzBlockList(
                 HeadBlock,
                 FileSize,
@@ -1040,19 +1029,12 @@ namespace NanaZip::Codecs::Archive
                                 FileHead,
                                 FileSize,
                                 UsedBlocks,
-                                FileItem.CtzBlocks))
+                                FileItem.Blocks))
                             {
                                 return false;
                             }
-
-                            if (!::MoMileFixedIntegerCheckedMultiplication64(
-                                &FileItem.PackSize,
-                                MO_FALSE,
-                                FileItem.CtzBlocks.size(),
-                                this->m_BlockSize))
-                            {
-                                return false;
-                            }
+                            FileItem.PackSize = static_cast<std::uint64_t>(
+                                FileItem.Blocks.size()) * this->m_BlockSize;
 
                             this->m_Items.push_back(std::move(FileItem));
                         }
@@ -1858,9 +1840,13 @@ namespace NanaZip::Codecs::Archive
                                 return false;
                             }
 
-                            FileItem.IsInline = true;
-                            FileItem.InlineOffset = Slot.InlineOffset;
-                            FileItem.PackSize = 0;
+                            if (Slot.FileSize)
+                            {
+                                NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE Block = {};
+                                Block.Offset = Slot.InlineOffset;
+                                Block.Size = Slot.FileSize;
+                                FileItem.Blocks.push_back(Block);
+                            }
                         }
                         else if (LITTLEFS_V2_TYPE_CTZ_STRUCTURE ==
                             Slot.StructType)
@@ -1869,19 +1855,12 @@ namespace NanaZip::Codecs::Archive
                                 Slot.CtzHead,
                                 Slot.FileSize,
                                 UsedBlocks,
-                                FileItem.CtzBlocks))
+                                FileItem.Blocks))
                             {
                                 return false;
                             }
-
-                            if (!::MoMileFixedIntegerCheckedMultiplication64(
-                                &FileItem.PackSize,
-                                MO_FALSE,
-                                FileItem.CtzBlocks.size(),
-                                this->m_BlockSize))
-                            {
-                                return false;
-                            }
+                            FileItem.PackSize = static_cast<std::uint64_t>(
+                                FileItem.Blocks.size()) * this->m_BlockSize;
                         }
                         else
                         {
@@ -1949,20 +1928,6 @@ namespace NanaZip::Codecs::Archive
                 return false;
             }
 
-            this->m_BlockSize = SuperBlock.BlockSize;
-            this->m_BlockCount = SuperBlock.BlockCount;
-            this->m_PhysicalSize = PhysicalSize;
-            this->m_MaximumNameLength = (0 != SuperBlock.MaximumNameLength)
-                ? (std::min)(
-                    static_cast<std::uint32_t>(SuperBlock.MaximumNameLength),
-                    static_cast<std::uint32_t>(LITTLEFS_V2_MAXIMUM_NAME_LENGTH))
-                : LITTLEFS_V2_MAXIMUM_NAME_LENGTH;
-            this->m_MaximumFileLength = (0 != SuperBlock.MaximumFileLength)
-                ? (std::min)(
-                    static_cast<std::uint32_t>(SuperBlock.MaximumFileLength),
-                    static_cast<std::uint32_t>(LITTLEFS_MAXIMUM_FILE_SIZE))
-                : LITTLEFS_MAXIMUM_FILE_SIZE;
-
             if (SuperBlock.MaximumNameLength >
                     LITTLEFS_V2_MAXIMUM_NAME_LENGTH ||
                 SuperBlock.MaximumFileLength > LITTLEFS_MAXIMUM_FILE_SIZE ||
@@ -1971,6 +1936,16 @@ namespace NanaZip::Codecs::Archive
             {
                 return false;
             }
+
+            this->m_BlockSize = SuperBlock.BlockSize;
+            this->m_BlockCount = SuperBlock.BlockCount;
+            this->m_PhysicalSize = PhysicalSize;
+            this->m_MaximumNameLength = SuperBlock.MaximumNameLength
+                ? SuperBlock.MaximumNameLength
+                : LITTLEFS_V2_MAXIMUM_NAME_LENGTH;
+            this->m_MaximumFileLength = SuperBlock.MaximumFileLength
+                ? SuperBlock.MaximumFileLength
+                : LITTLEFS_MAXIMUM_FILE_SIZE;
 
             std::vector<bool> UsedBlocks(this->m_BlockCount, false);
             std::uint32_t RootPair[2] =
@@ -2109,7 +2084,7 @@ namespace NanaZip::Codecs::Archive
                 }
             }
 
-            std::uint64_t ScanBytes = (std::min)(
+            std::uint64_t ScanBytes = MO_MIN(
                 BundleSize,
                 g_MaximumSuperBlockScanBytes);
             if (ScanBytes < LITTLEFS_MINIMUM_BLOCK_SIZE +
@@ -2194,194 +2169,6 @@ namespace NanaZip::Codecs::Archive
             return false;
         }
 
-        HRESULT ExtractItemData(
-            LittlefsItem const& Item,
-            ISequentialOutStream* OutputStream,
-            std::vector<std::uint8_t>& Buffer,
-            PMO_UINT64 InOutCompleted,
-            IArchiveExtractCallback* ExtractCallback,
-            PINT32 OutResult)
-        {
-            *OutResult = SevenZipExtractOperationResultUnavailable;
-
-            if (Item.IsDirectory || 0 == Item.Size)
-            {
-                *OutResult = SevenZipExtractOperationResultSuccess;
-                return S_OK;
-            }
-
-            if (Item.IsInline)
-            {
-                std::uint32_t Remaining = Item.Size;
-                std::uint64_t ReadPos = Item.InlineOffset;
-
-                while (Remaining > 0)
-                {
-                    std::size_t Chunk = (std::min)(
-                        static_cast<std::size_t>(Remaining),
-                        Buffer.size());
-                    if (S_OK != this->ReadFileStream(
-                        ReadPos,
-                        Buffer.data(),
-                        Chunk))
-                    {
-                        *OutResult = SevenZipExtractOperationResultDataError;
-                        return S_OK;
-                    }
-
-                    if (OutputStream)
-                    {
-                        std::size_t Written = 0;
-                        while (Written < Chunk)
-                        {
-                            UINT32 StepWritten = 0;
-                            HRESULT WriteHr = OutputStream->Write(
-                                Buffer.data() + Written,
-                                static_cast<UINT32>(Chunk - Written),
-                                &StepWritten);
-                            if (FAILED(WriteHr))
-                            {
-                                return WriteHr;
-                            }
-                            if (0 == StepWritten)
-                            {
-                                return E_FAIL;
-                            }
-                            Written += StepWritten;
-                        }
-                    }
-
-                    ReadPos += Chunk;
-                    Remaining -= static_cast<std::uint32_t>(Chunk);
-
-                    std::uint64_t NextCompleted = 0;
-                    if (!::MoMileFixedIntegerCheckedAddition64(
-                        &NextCompleted,
-                        MO_FALSE,
-                        *InOutCompleted,
-                        Chunk))
-                    {
-                        NextCompleted = MO_UINT64_MAX;
-                    }
-                    *InOutCompleted = NextCompleted;
-                    UINT64 ReportValue = *InOutCompleted;
-                    HRESULT ProgressHr =
-                        ExtractCallback->SetCompleted(&ReportValue);
-                    if (FAILED(ProgressHr))
-                    {
-                        return ProgressHr;
-                    }
-                }
-
-                *OutResult = SevenZipExtractOperationResultSuccess;
-                return S_OK;
-            }
-
-            std::uint32_t Remaining = Item.Size;
-            for (std::size_t BlockIdx = 0;
-                BlockIdx < Item.CtzBlocks.size() && Remaining > 0;
-                ++BlockIdx)
-            {
-                std::uint32_t DataOffsetInBlock = (0 == BlockIdx)
-                    ? 0U
-                    : (4U * (::CountTrailingZeros32(
-                        static_cast<std::uint32_t>(BlockIdx)) + 1U));
-                if (DataOffsetInBlock >= this->m_BlockSize)
-                {
-                    *OutResult = SevenZipExtractOperationResultHeadersError;
-                    return S_OK;
-                }
-
-                std::uint32_t BlockPayloadMax =
-                    this->m_BlockSize - DataOffsetInBlock;
-                std::uint32_t BytesFromBlock =
-                    (std::min)(Remaining, BlockPayloadMax);
-
-                std::uint64_t DiskOffset = 0;
-                if (!this->GetBlockByteOffset(
-                    Item.CtzBlocks[BlockIdx],
-                    &DiskOffset) ||
-                    !::MoMileFixedIntegerCheckedAddition64(
-                        &DiskOffset,
-                        MO_FALSE,
-                        DiskOffset,
-                        DataOffsetInBlock))
-                {
-                    *OutResult = SevenZipExtractOperationResultHeadersError;
-                    return S_OK;
-                }
-
-                std::uint32_t BlockRemaining = BytesFromBlock;
-                while (BlockRemaining > 0)
-                {
-                    std::size_t Chunk = (std::min)(
-                        static_cast<std::size_t>(BlockRemaining),
-                        Buffer.size());
-                    if (S_OK != this->ReadFileStream(
-                        DiskOffset,
-                        Buffer.data(),
-                        Chunk))
-                    {
-                        *OutResult = SevenZipExtractOperationResultDataError;
-                        return S_OK;
-                    }
-
-                    if (OutputStream)
-                    {
-                        std::size_t Written = 0;
-                        while (Written < Chunk)
-                        {
-                            UINT32 StepWritten = 0;
-                            HRESULT WriteHr = OutputStream->Write(
-                                Buffer.data() + Written,
-                                static_cast<UINT32>(Chunk - Written),
-                                &StepWritten);
-                            if (FAILED(WriteHr))
-                            {
-                                return WriteHr;
-                            }
-                            if (0 == StepWritten)
-                            {
-                                return E_FAIL;
-                            }
-                            Written += StepWritten;
-                        }
-                    }
-
-                    DiskOffset += Chunk;
-                    BlockRemaining -= static_cast<std::uint32_t>(Chunk);
-                    Remaining -= static_cast<std::uint32_t>(Chunk);
-
-                    std::uint64_t NextCompleted = 0;
-                    if (!::MoMileFixedIntegerCheckedAddition64(
-                        &NextCompleted,
-                        MO_FALSE,
-                        *InOutCompleted,
-                        Chunk))
-                    {
-                        NextCompleted = MO_UINT64_MAX;
-                    }
-                    *InOutCompleted = NextCompleted;
-                    UINT64 ReportValue = *InOutCompleted;
-                    HRESULT ProgressHr =
-                        ExtractCallback->SetCompleted(&ReportValue);
-                    if (FAILED(ProgressHr))
-                    {
-                        return ProgressHr;
-                    }
-                }
-            }
-
-            if (0 != Remaining)
-            {
-                *OutResult = SevenZipExtractOperationResultUnexpectedEnd;
-                return S_OK;
-            }
-
-            *OutResult = SevenZipExtractOperationResultSuccess;
-            return S_OK;
-        }
-
     public:
 
         Littlefs()
@@ -2439,7 +2226,11 @@ namespace NanaZip::Codecs::Archive
                     {
                         UINT64 TotalFiles = this->m_Items.size();
                         UINT64 TotalBytes = this->m_PhysicalSize;
-                        OpenCallback->SetTotal(&TotalFiles, &TotalBytes);
+                        hr = OpenCallback->SetTotal(&TotalFiles, &TotalBytes);
+                        if (S_OK != hr)
+                        {
+                            break;
+                        }
                     }
 
                     hr = S_OK;
@@ -2508,17 +2299,17 @@ namespace NanaZip::Codecs::Archive
             _In_ PROPID PropId,
             _Inout_ LPPROPVARIANT Value)
         {
+            if (!this->m_IsInitialized)
+            {
+                return S_FALSE;
+            }
+
             if (!Value)
             {
                 return E_INVALIDARG;
             }
 
             ::PropVariantClear(Value);
-
-            if (!this->m_IsInitialized)
-            {
-                return S_FALSE;
-            }
 
             if (!(Index < this->m_Items.size()))
             {
@@ -2597,135 +2388,99 @@ namespace NanaZip::Codecs::Archive
                 return E_INVALIDARG;
             }
 
-            const bool AllFilesMode = (static_cast<UINT32>(-1) == NumItems);
-            if (!AllFilesMode && 0 != NumItems && !Indices)
-            {
-                return E_INVALIDARG;
-            }
-
-            if (AllFilesMode)
-            {
-                NumItems = static_cast<UINT32>(this->m_Items.size());
-            }
-
-            std::vector<std::uint8_t> Buffer;
-            try
-            {
-                Buffer.resize(g_ExtractBufferSize);
-            }
-            catch (const std::bad_alloc&)
-            {
-                return E_OUTOFMEMORY;
-            }
-
-            std::uint64_t TotalSize = 0;
-            for (UINT32 i = 0; i < NumItems; ++i)
-            {
-                UINT32 ActualIndex = AllFilesMode ? i : Indices[i];
-                if (!(ActualIndex < this->m_Items.size()))
-                {
-                    return E_INVALIDARG;
-                }
-
-                LittlefsItem const& Item = this->m_Items[ActualIndex];
-                if (!Item.IsDirectory)
-                {
-                    if (!::MoMileFixedIntegerCheckedAddition64(
-                        &TotalSize,
-                        MO_FALSE,
-                        TotalSize,
-                        Item.Size))
-                    {
-                        TotalSize = MO_UINT64_MAX;
-                    }
-                }
-            }
-
-            HRESULT hr = ExtractCallback->SetTotal(TotalSize);
-            if (FAILED(hr))
-            {
-                return hr;
-            }
-
             INT32 AskMode = TestMode
                 ? SevenZipExtractAskModeTest
                 : SevenZipExtractAskModeExtract;
 
-            std::uint64_t Completed = 0;
+            const bool AllFilesMode =
+                static_cast<UINT32>(-1) == NumItems;
+            if (AllFilesMode)
+            {
+                NumItems = static_cast<UINT32>(this->m_Items.size());
+            }
+            else if (NumItems && !Indices)
+            {
+                return E_INVALIDARG;
+            }
+
+            UINT64 TotalSize = 0;
+            for (UINT32 i = 0; i < NumItems; ++i)
+            {
+                UINT32 ActualFileIndex = AllFilesMode ? i : Indices[i];
+                if (ActualFileIndex >= this->m_Items.size())
+                {
+                    return E_INVALIDARG;
+                }
+                TotalSize += this->m_Items[ActualFileIndex].Size;
+            }
+
+            HRESULT hr = ExtractCallback->SetTotal(TotalSize);
+            if (S_OK != hr)
+            {
+                return hr;
+            }
+
+            UINT64 TotalCompleted = 0;
 
             for (UINT32 i = 0; i < NumItems; ++i)
             {
-                UINT32 ActualIndex = AllFilesMode ? i : Indices[i];
-                LittlefsItem const& Item = this->m_Items[ActualIndex];
+                UINT32 ActualFileIndex = AllFilesMode ? i : Indices[i];
+                LittlefsItem const& Item = this->m_Items[ActualFileIndex];
 
-                UINT64 ReportCompleted = Completed;
-                hr = ExtractCallback->SetCompleted(&ReportCompleted);
-                if (FAILED(hr))
+                hr = ExtractCallback->SetCompleted(&TotalCompleted);
+                if (S_OK != hr)
                 {
                     return hr;
                 }
 
                 ISequentialOutStream* OutputStream = nullptr;
                 hr = ExtractCallback->GetStream(
-                    ActualIndex,
+                    ActualFileIndex,
                     &OutputStream,
                     AskMode);
-                if (FAILED(hr))
+                if (S_OK == hr)
                 {
-                    if (OutputStream)
+                    if (!OutputStream && !TestMode && !Item.IsDirectory)
                     {
-                        OutputStream->Release();
+                        TotalCompleted += Item.Size;
+                        continue;
                     }
-                    return hr;
+                    hr = ExtractCallback->PrepareOperation(AskMode);
                 }
 
-                if (!Item.IsDirectory && !OutputStream && !TestMode)
+                INT32 Result = SevenZipExtractOperationResultSuccess;
+                if (S_OK == hr && !Item.IsDirectory)
                 {
-                    std::uint64_t NextCompleted = 0;
-                    if (!::MoMileFixedIntegerCheckedAddition64(
-                        &NextCompleted,
-                        MO_FALSE,
-                        Completed,
-                        Item.Size))
+                    UINT64 NumberOfBytesWritten = 0;
+                    hr = ::NanaZipCodecsExtractArchiveFileItem(
+                        this->m_FileStream,
+                        Item.Blocks.data(),
+                        Item.Blocks.size(),
+                        TestMode ? nullptr : OutputStream,
+                        ExtractCallback,
+                        TotalCompleted,
+                        &NumberOfBytesWritten,
+                        &Result);
+                    TotalCompleted += NumberOfBytesWritten;
+                    if (FAILED(hr) &&
+                        SevenZipExtractOperationResultUnavailable == Result &&
+                        E_ABORT != hr &&
+                        E_OUTOFMEMORY != hr)
                     {
-                        NextCompleted = MO_UINT64_MAX;
+                        hr = S_OK;
                     }
-                    Completed = NextCompleted;
-                    continue;
                 }
-
-                hr = ExtractCallback->PrepareOperation(AskMode);
-                if (FAILED(hr))
-                {
-                    if (OutputStream)
-                    {
-                        OutputStream->Release();
-                    }
-                    return hr;
-                }
-
-                INT32 OperationResult = SevenZipExtractOperationResultSuccess;
-                hr = this->ExtractItemData(
-                    Item,
-                    OutputStream,
-                    Buffer,
-                    &Completed,
-                    ExtractCallback,
-                    &OperationResult);
-
                 if (OutputStream)
                 {
                     OutputStream->Release();
-                    OutputStream = nullptr;
                 }
-
-                if (FAILED(hr))
+                if (S_OK != hr)
                 {
                     return hr;
                 }
 
-                hr = ExtractCallback->SetOperationResult(OperationResult);
-                if (FAILED(hr))
+                hr = ExtractCallback->SetOperationResult(Result);
+                if (S_OK != hr)
                 {
                     return hr;
                 }
