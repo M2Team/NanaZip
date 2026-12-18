@@ -308,6 +308,54 @@ public:
         _In_ const PUINT64 OutSize) = 0;
 };
 
+typedef enum _SEVENZIP_METHOD_PROPERTY_TYPE
+{
+    SevenZipMethodId = 0, // VT_UI8
+    SevenZipMethodName, // VT_BSTR
+    SevenZipMethodDecoder, // VT_BSTR (Actually GUID structure)
+    SevenZipMethodEncoder, // VT_BSTR (Actually GUID structure)
+    SevenZipMethodPackStreams, // VT_UI4
+    SevenZipMethodUnpackStreams, // VT_UI4
+    SevenZipMethodDescription,
+    SevenZipMethodDecoderIsAssigned, // VT_BOOL
+    SevenZipMethodEncoderIsAssigned, // VT_BOOL
+    SevenZipMethodDigestSize, // VT_UI4
+    SevenZipMethodIsFilter, // VT_BOOL
+} SEVENZIP_METHOD_PROPERTY_TYPE, *PSEVENZIP_METHOD_PROPERTY_TYPE;
+
+MIDL_INTERFACE("23170F69-40C1-278A-0000-000400600000")
+ICompressCodecsInfo : public IUnknown
+{
+public:
+
+    virtual HRESULT STDMETHODCALLTYPE GetNumMethods(
+        _Out_ PUINT32 NumMethods) = 0;
+
+    virtual HRESULT STDMETHODCALLTYPE GetProperty(
+        _In_ UINT32 Index,
+        _In_ PROPID PropId,
+        _Inout_ LPPROPVARIANT Value) = 0;
+
+    virtual HRESULT STDMETHODCALLTYPE CreateDecoder(
+        _In_ UINT32 Index,
+        _In_ REFIID Iid,
+        _Out_ LPVOID* Coder) = 0;
+
+    virtual HRESULT STDMETHODCALLTYPE CreateEncoder(
+        _In_ UINT32 Index,
+        _In_ REFIID Iid,
+        _Out_ LPVOID* Coder) = 0;
+};
+
+MIDL_INTERFACE("23170F69-40C1-278A-0000-000400610000")
+ISetCompressCodecsInfo : public IUnknown
+{
+public:
+
+    virtual HRESULT STDMETHODCALLTYPE SetCompressCodecsInfo(
+        _In_opt_ ICompressCodecsInfo* CompressCodecsInfo) = 0;
+};
+
 EXTERN_C HRESULT WINAPI GetNumberOfMethods(
     _Out_ PUINT32 NumMethods);
 
@@ -418,7 +466,7 @@ public:
 
     virtual HRESULT STDMETHODCALLTYPE GetStream(
         _In_ UINT32 Index,
-        _Out_ ISequentialOutStream** Stream,
+        _Out_ ISequentialOutStream** OutStream,
         _In_ INT32 AskExtractMode) = 0;
 
     virtual HRESULT STDMETHODCALLTYPE PrepareOperation(
