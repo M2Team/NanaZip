@@ -18,7 +18,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <mutex>
 #include <set>
 #include <string>
 #include <tuple>
@@ -27,8 +26,6 @@
 
 namespace
 {
-    const std::uint32_t g_BufferSize = 1U << 16;
-
     // https://huggingface.co/docs/safetensors/index
     // https://github.com/huggingface/safetensors/blob/
     // 9025f5588f16dc758926495092df9dd11c83f61d/safetensors/src/tensor.rs
@@ -94,12 +91,39 @@ namespace
     const std::size_t g_PropertyItemsCount =
         sizeof(g_PropertyItems) / sizeof(*g_PropertyItems);
 
+    std::wstring GetTensorPath(std::string const& Name)
+    {
+        // A tensor name is a label, not a directory or a stream name.
+        const char Hex[] = "0123456789ABCDEF";
+        std::string Path = "tensors\\";
+        if (Name.empty())
+        {
+            Path += "%empty";
+        }
+        for (std::size_t Index = 0; Index < Name.size(); ++Index)
+        {
+            std::uint8_t Code = static_cast<std::uint8_t>(Name[Index]);
+            if (Code < ' ' ||
+                std::strchr("%/\\:*?\"<>|", Code) ||
+                (Index + 1 == Name.size() && (Code == '.' || Code == ' ')))
+            {
+                Path += '%';
+                Path += Hex[Code >> 4];
+                Path += Hex[Code & 15];
+            }
+            else
+            {
+                Path += Name[Index];
+            }
+        }
+        return Mile::ToWideString(CP_UTF8, Path);
+    }
+
     struct TensorItem
     {
         std::wstring Path;
         std::wstring Characteristics;
-        std::uint64_t Offset = 0;
-        std::uint64_t Size = 0;
+        NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE Block = {};
     };
 }
 
@@ -114,85 +138,8 @@ namespace NanaZip::Codecs::Archive
         std::uint64_t m_PhysicalSize = 0;
         std::uint64_t m_HeaderSize = 0;
         std::vector<TensorItem> m_Items;
-        std::mutex m_Lock;
 
     private:
-
-        std::uint8_t ReadUInt8(
-            _In_ const void* BaseAddress)
-        {
-            return ::MoMileFixedIntegerRead8(BaseAddress);
-        }
-
-        std::uint64_t ReadUInt64(
-            _In_ const void* BaseAddress)
-        {
-            return ::MoMileFixedIntegerReadLittleEndian64(BaseAddress);
-        }
-
-        HRESULT ReadFileStream(
-            _In_ std::uint64_t Offset,
-            _Out_ PVOID Buffer,
-            _In_ std::size_t BytesToRead)
-        {
-            if (Offset > this->m_PhysicalSize ||
-                BytesToRead > this->m_PhysicalSize - Offset)
-            {
-                return S_FALSE;
-            }
-
-            std::lock_guard<std::mutex> Guard(this->m_Lock);
-            HRESULT hr = this->m_FileStream->Seek(
-                static_cast<INT64>(Offset),
-                STREAM_SEEK_SET,
-                nullptr);
-            if (S_OK != hr)
-            {
-                return hr;
-            }
-
-            std::size_t TotalBytesRead = 0;
-            hr = ::NanaZipCodecsReadInputStream(
-                this->m_FileStream,
-                Buffer,
-                BytesToRead,
-                &TotalBytesRead);
-            if (S_OK != hr)
-            {
-                return hr;
-            }
-            return TotalBytesRead == BytesToRead ? S_OK : S_FALSE;
-        }
-
-        std::wstring GetTensorPath(
-            std::string const& Name)
-        {
-            // A tensor name is a label, not a directory or a stream name.
-            const char Hex[] = "0123456789ABCDEF";
-            std::string Path = "tensors\\";
-            if (Name.empty())
-            {
-                Path += "%empty";
-            }
-            for (std::size_t Index = 0; Index < Name.size(); ++Index)
-            {
-                std::uint8_t Code = static_cast<std::uint8_t>(Name[Index]);
-                if (Code < ' ' ||
-                    std::strchr("%/\\:*?\"<>|", Code) ||
-                    (Index + 1 == Name.size() &&
-                        (Code == '.' || Code == ' ')))
-                {
-                    Path += '%';
-                    Path += Hex[Code >> 4];
-                    Path += Hex[Code & 15];
-                }
-                else
-                {
-                    Path += Name[Index];
-                }
-            }
-            return Mile::ToWideString(CP_UTF8, Path);
-        }
 
         bool ReadTensor(
             std::string const& Name,
@@ -271,9 +218,9 @@ namespace NanaZip::Codecs::Archive
             }
 
             TensorItem Item;
-            Item.Path = this->GetTensorPath(Name);
-            Item.Offset = this->m_HeaderSize + Start;
-            Item.Size = End - Start;
+            Item.Path = ::GetTensorPath(Name);
+            Item.Block.Offset = this->m_HeaderSize + Start;
+            Item.Block.Size = End - Start;
             Item.Characteristics = Mile::ToWideString(
                 CP_UTF8,
                 Type + " " + Shape->dump());
@@ -286,31 +233,43 @@ namespace NanaZip::Codecs::Archive
         {
             // The eight-byte length does not include itself. Keep the
             // original JSON, including its spaces, as a range of the file.
-            std::uint8_t Prefix[9];
-            HRESULT hr = this->ReadFileStream(0, Prefix, sizeof(Prefix));
+            HRESULT hr = this->m_FileStream->Seek(0, STREAM_SEEK_SET, nullptr);
             if (S_OK != hr)
             {
                 return hr;
             }
-            std::uint64_t Size = this->ReadUInt64(Prefix);
-            if (this->ReadUInt8(Prefix + sizeof(Size)) != '{' ||
+            std::uint8_t Prefix[sizeof(std::uint64_t) + 1];
+            SIZE_T Read = 0;
+            hr = ::NanaZipCodecsReadInputStream(
+                this->m_FileStream,
+                Prefix,
+                sizeof(Prefix),
+                &Read);
+            if (S_OK != hr || Read != sizeof(Prefix))
+            {
+                return S_OK == hr ? S_FALSE : hr;
+            }
+            std::uint64_t Size = ::MoMileFixedIntegerReadLittleEndian64(Prefix);
+            if (::MoMileFixedIntegerRead8(Prefix + sizeof(Size)) != '{' ||
                 Size < 2 ||
                 Size > g_MaximumHeaderSize ||
-                Size > this->m_PhysicalSize - 8)
+                Size > this->m_PhysicalSize - sizeof(Size))
             {
                 return S_FALSE;
             }
-            this->m_HeaderSize = 8 + Size;
+            this->m_HeaderSize = sizeof(Size) + Size;
             std::string Header(static_cast<std::size_t>(Size), '{');
-            hr = this->ReadFileStream(
-                sizeof(Prefix),
+            hr = ::NanaZipCodecsReadInputStream(
+                this->m_FileStream,
                 Header.data() + 1,
-                Header.size() - 1);
+                Header.size() - 1,
+                &Read);
             if (S_OK != hr)
             {
                 return hr;
             }
-            if (Header.find('\0') != std::string::npos)
+            if (Read != Header.size() - 1 ||
+                Header.find('\0') != std::string::npos)
             {
                 return S_FALSE;
             }
@@ -318,8 +277,8 @@ namespace NanaZip::Codecs::Archive
             TensorItem Manifest;
             Manifest.Path = L"manifest.json";
             Manifest.Characteristics = L"JSON";
-            Manifest.Offset = 8;
-            Manifest.Size = Size;
+            Manifest.Block.Offset = sizeof(Size);
+            Manifest.Block.Size = Size;
             this->m_Items.push_back(std::move(Manifest));
 
             // Consume each tensor as its object closes. Do not keep the
@@ -380,17 +339,22 @@ namespace NanaZip::Codecs::Archive
                     TensorItem const& Left,
                     TensorItem const& Right)
                 {
-                    return std::tie(Left.Offset, Left.Size, Left.Path) <
-                        std::tie(Right.Offset, Right.Size, Right.Path);
+                    return std::tie(
+                        Left.Block.Offset,
+                        Left.Block.Size,
+                        Left.Path) < std::tie(
+                            Right.Block.Offset,
+                            Right.Block.Size,
+                            Right.Path);
                 });
-            std::uint64_t Offset = 8;
+            std::uint64_t Offset = sizeof(Size);
             for (auto const& Item : this->m_Items)
             {
-                if (Item.Offset != Offset)
+                if (Item.Block.Offset != Offset)
                 {
                     return S_FALSE;
                 }
-                Offset += Item.Size;
+                Offset += Item.Block.Size;
             }
             if (Offset != this->m_PhysicalSize)
             {
@@ -400,71 +364,6 @@ namespace NanaZip::Codecs::Archive
             {
                 std::uint64_t Files = this->m_Items.size();
                 return OpenCallback->SetCompleted(&Files, nullptr);
-            }
-            return S_OK;
-        }
-
-        HRESULT ExtractItemData(
-            TensorItem const& Item,
-            _In_opt_ ISequentialOutStream* OutputStream,
-            _In_ IArchiveExtractCallback* ExtractCallback,
-            std::vector<std::uint8_t>& Buffer,
-            _In_ std::uint64_t Completed,
-            _Out_ PINT32 OutOperationResult)
-        {
-            *OutOperationResult = SevenZipExtractOperationResultSuccess;
-            std::uint64_t Position = 0;
-            while (Position < Item.Size)
-            {
-                std::uint32_t Size = static_cast<std::uint32_t>(
-                    (std::min)(Item.Size - Position, Buffer.size()));
-                HRESULT hr = this->ReadFileStream(
-                    Item.Offset + Position,
-                    Buffer.data(),
-                    Size);
-                if (FAILED(hr))
-                {
-                    return hr;
-                }
-                if (S_OK != hr)
-                {
-                    *OutOperationResult =
-                        SevenZipExtractOperationResultDataError;
-                    return S_OK;
-                }
-                if (OutputStream)
-                {
-                    std::uint32_t Written = 0;
-                    while (Written < Size)
-                    {
-                        std::uint32_t Processed = 0;
-                        hr = OutputStream->Write(
-                            Buffer.data() + Written,
-                            Size - Written,
-                            &Processed);
-                        if (S_OK != hr)
-                        {
-                            return hr;
-                        }
-                        if (!Processed || Processed > Size - Written)
-                        {
-                            return E_FAIL;
-                        }
-                        Written += Processed;
-                    }
-                }
-                Position += Size;
-                if (Position < Item.Size)
-                {
-                    std::uint64_t Progress = Completed + (std::min)(
-                        Position,
-                        UINT64_MAX - Completed);
-                    hr = ExtractCallback->SetCompleted(&Progress);
-                    if (S_OK != hr)
-                    {
-                        return hr;
-                    }
-                }
             }
             return S_OK;
         }
@@ -593,13 +492,13 @@ namespace NanaZip::Codecs::Archive
             case SevenZipArchiveSize:
             case SevenZipArchivePackSize:
             {
-                Value->uhVal.QuadPart = Item.Size;
+                Value->uhVal.QuadPart = Item.Block.Size;
                 Value->vt = VT_UI8;
                 break;
             }
             case SevenZipArchiveOffset:
             {
-                Value->uhVal.QuadPart = Item.Offset;
+                Value->uhVal.QuadPart = Item.Block.Offset;
                 Value->vt = VT_UI8;
                 break;
             }
@@ -654,8 +553,8 @@ namespace NanaZip::Codecs::Archive
                 {
                     return E_INVALIDARG;
                 }
-                TensorItem const& Item = this->m_Items[ActualIndex];
-                TotalSize += (std::min)(Item.Size, UINT64_MAX - TotalSize);
+                std::uint64_t Size = this->m_Items[ActualIndex].Block.Size;
+                TotalSize += MO_MIN(Size, UINT64_MAX - TotalSize);
             }
 
             HRESULT hr = ExtractCallback->SetTotal(TotalSize);
@@ -668,15 +567,14 @@ namespace NanaZip::Codecs::Archive
                 ? SevenZipExtractAskModeTest
                 : SevenZipExtractAskModeExtract;
 
-            std::vector<std::uint8_t> Buffer(g_BufferSize);
-            std::uint64_t Completed = 0;
+            UINT64 TotalCompleted = 0;
             for (std::uint32_t Index = 0; Index < NumItems; ++Index)
             {
                 std::uint32_t ActualIndex =
                     AllFilesMode ? Index : Indices[Index];
                 TensorItem const& Item = this->m_Items[ActualIndex];
 
-                hr = ExtractCallback->SetCompleted(&Completed);
+                hr = ExtractCallback->SetCompleted(&TotalCompleted);
                 if (S_OK != hr)
                 {
                     return hr;
@@ -687,28 +585,40 @@ namespace NanaZip::Codecs::Archive
                     ActualIndex,
                     &OutputStream,
                     AskMode);
-                std::uint64_t Start = Completed;
-                Completed += (std::min)(Item.Size, UINT64_MAX - Completed);
-                if (S_OK == hr && !OutputStream && !TestMode)
+                if (S_OK == hr)
                 {
-                    continue;
+                    if (!OutputStream && !TestMode)
+                    {
+                        TotalCompleted += MO_MIN(
+                            Item.Block.Size,
+                            UINT64_MAX - TotalCompleted);
+                        continue;
+                    }
+                    hr = Item.Block.Size > UINT64_MAX - TotalCompleted
+                        ? E_INVALIDARG
+                        : ExtractCallback->PrepareOperation(AskMode);
                 }
 
-                std::int32_t OperationResult =
-                    SevenZipExtractOperationResultSuccess;
+                INT32 Result = SevenZipExtractOperationResultSuccess;
                 if (S_OK == hr)
                 {
-                    hr = ExtractCallback->PrepareOperation(AskMode);
-                }
-                if (S_OK == hr)
-                {
-                    hr = this->ExtractItemData(
-                        Item,
+                    UINT64 NumberOfBytesWritten = 0;
+                    hr = ::NanaZipCodecsExtractArchiveFileItem(
+                        this->m_FileStream,
+                        &Item.Block,
+                        1,
                         TestMode ? nullptr : OutputStream,
                         ExtractCallback,
-                        Buffer,
-                        Start,
-                        &OperationResult);
+                        TotalCompleted,
+                        &NumberOfBytesWritten,
+                        &Result);
+                    TotalCompleted += NumberOfBytesWritten;
+                    if (S_FALSE == hr &&
+                        SevenZipExtractOperationResultUnavailable == Result)
+                    {
+                        Result = SevenZipExtractOperationResultDataError;
+                        hr = S_OK;
+                    }
                 }
                 if (OutputStream)
                 {
@@ -719,14 +629,14 @@ namespace NanaZip::Codecs::Archive
                     return hr;
                 }
 
-                hr = ExtractCallback->SetOperationResult(OperationResult);
+                hr = ExtractCallback->SetOperationResult(Result);
                 if (S_OK != hr)
                 {
                     return hr;
                 }
             }
 
-            return ExtractCallback->SetCompleted(&Completed);
+            return S_OK;
         }
 
         HRESULT STDMETHODCALLTYPE GetArchiveProperty(
