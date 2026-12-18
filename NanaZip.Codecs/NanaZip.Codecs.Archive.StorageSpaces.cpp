@@ -21,9 +21,9 @@
 #include <cstdint>
 #include <cstring>
 #include <map>
-#include <mutex>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -72,12 +72,6 @@ namespace
     const std::size_t g_PropertyItemsCount =
         sizeof(g_PropertyItems) / sizeof(*g_PropertyItems);
 
-    struct StorageSpacesRange
-    {
-        std::uint64_t Offset = 0;
-        std::uint64_t Size = 0;
-    };
-
     struct StorageSpacesDisk
     {
         MO_GUID Id = {};
@@ -88,14 +82,14 @@ namespace
         std::uint32_t Interleave = 0;
         std::uint32_t SlotCount = 0;
         bool Thin = false;
-        // Logical boundary to member offset. Zero denotes a thin hole.
-        std::map<std::uint64_t, std::uint64_t> BlockOffsets;
+        std::vector<NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE> Blocks;
     };
 
     struct StorageSpacesExtent
     {
         std::uint64_t Size = 0;
         std::uint64_t SpaceOffset = 0;
+        std::uint64_t DriveOffset = 0;
         std::uint32_t SpaceRecordId = 0;
         std::uint32_t DriveRecordId = 0;
     };
@@ -108,9 +102,9 @@ namespace
         std::uint64_t AllocationUnit = SDB_DEFAULT_ALLOCATION_UNIT;
         std::uint64_t BytesRead = 0;
         std::set<std::uint32_t> RecordIds;
-        std::vector<StorageSpacesRange> Regions;
+        std::vector<NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE> Regions;
         std::map<std::uint32_t, StorageSpacesDisk> Disks;
-        std::map<std::uint64_t, StorageSpacesExtent> Extents;
+        std::vector<StorageSpacesExtent> Extents;
         const StorageSpacesDisk* ConfigurationSpace = nullptr;
         std::map<std::uint32_t, const StorageSpacesDisk*> Slots;
     };
@@ -139,7 +133,6 @@ namespace NanaZip::Codecs::Archive
         MO_GUID m_PoolId = {};
         std::wstring m_VolumeName;
         std::vector<StorageSpacesDisk> m_Items;
-        std::mutex m_Lock;
         std::uint32_t m_StreamIndex = 0;
         std::uint64_t m_StreamPosition = 0;
 
@@ -169,8 +162,9 @@ namespace NanaZip::Codecs::Archive
             return ::MoMileFixedIntegerReadBigEndian64(BaseAddress);
         }
 
-        MO_GUID ReadGuid(_In_ const std::uint8_t* Data)
+        MO_GUID ReadGuid(_In_ const void* BaseAddress)
         {
+            const auto* Data = static_cast<const std::uint8_t*>(BaseAddress);
             MO_GUID Id = {};
             Id.Data1 = this->ReadUInt32(Data);
             Id.Data2 = this->ReadUInt16(Data + offsetof(MO_GUID, Data2));
@@ -194,7 +188,6 @@ namespace NanaZip::Codecs::Archive
                 return S_FALSE;
             }
 
-            std::lock_guard<std::mutex> Guard(this->m_Lock);
             HRESULT hr = this->m_FileStream->Seek(
                 static_cast<INT64>(Offset),
                 STREAM_SEEK_SET,
@@ -297,6 +290,20 @@ namespace NanaZip::Codecs::Archive
             return true;
         }
 
+        bool ReadCapacity(
+            StorageSpacesRecord& Record,
+            _In_ bool InBytes,
+            std::uint64_t& Size)
+        {
+            // Older records use the original unit, not the pool's current one.
+            return this->ReadVariableUInt64(Record, Size) &&
+                (InBytes || ::MoMileFixedIntegerCheckedMultiplication64(
+                    &Size,
+                    MO_FALSE,
+                    Size,
+                    SDB_DEFAULT_ALLOCATION_UNIT));
+        }
+
         bool ReadString(
             StorageSpacesRecord& Record,
             _Out_opt_ std::wstring* Text = nullptr)
@@ -329,20 +336,30 @@ namespace NanaZip::Codecs::Archive
             return true;
         }
 
+        bool ReadIdentity(
+            StorageSpacesRecord& Record,
+            MO_GUID& Id,
+            _Out_opt_ std::wstring* Name)
+        {
+            const auto* Data = this->ReadFields(Record, sizeof(Id));
+            if (!Data)
+            {
+                return false;
+            }
+            Id = this->ReadGuid(Data);
+            return this->ReadString(Record, Name) && this->ReadString(Record);
+        }
+
         bool ReadPool(
             StorageSpacesRecord& Record,
             _In_ std::uint8_t Version,
             StorageSpacesConfiguration& Pool)
         {
-            const std::uint8_t* Data = this->ReadFields(
-                Record,
-                sizeof(MO_GUID));
-            if (!Data ||
-                this->m_SectorSize ||
+            MO_GUID Id = {};
+            if (this->m_SectorSize ||
                 Version > SDB_POOL_MAX_VERSION ||
-                this->ReadGuid(Data) != this->m_PoolId ||
-                !this->ReadString(Record, &this->m_VolumeName) ||
-                !this->ReadString(Record))
+                !this->ReadIdentity(Record, Id, &this->m_VolumeName) ||
+                Id != this->m_PoolId)
             {
                 return false;
             }
@@ -350,13 +367,11 @@ namespace NanaZip::Codecs::Archive
             // The byte after Flags is reserved in v1/v2 and absent in v3.
             const std::size_t SectorOffset = sizeof(std::uint16_t) +
                 (3 != Version);
-            // Sector shifts, threshold, RapidRegeneration, RetireMissingDrives.
-            Data = this->ReadFields(
+            const auto* Data = this->ReadFields(
                 Record,
                 SectorOffset + 3 + (Version >= 7) + (Version >= 3));
-            std::uint16_t Mask = Version < 8
-                ? SDB_POOL_FLAG_MASK_V1
-                : Version < 11 ? SDB_POOL_FLAG_MASK_V8 : SDB_POOL_FLAG_MASK_V11;
+            std::uint16_t Mask = Version < 8 ? SDB_POOL_FLAG_MASK_V1 :
+                Version < 11 ? SDB_POOL_FLAG_MASK_V8 : SDB_POOL_FLAG_MASK_V11;
             if (!Data || (this->ReadUInt16(Data) & ~Mask))
             {
                 return false;
@@ -408,21 +423,17 @@ namespace NanaZip::Codecs::Archive
             _In_ std::uint32_t Id,
             StorageSpacesConfiguration& Pool)
         {
-            const std::uint8_t* Data = this->ReadFields(
-                Record,
-                sizeof(MO_GUID));
+            MO_GUID DriveId = {};
             if (!Id ||
                 Pool.DriveRecordId ||
                 Version > SDB_DRIVE_MAX_VERSION ||
-                !Data ||
-                this->ReadGuid(Data) != Pool.DriveId ||
-                !this->ReadString(Record) ||
-                !this->ReadString(Record))
+                !this->ReadIdentity(Record, DriveId, nullptr) ||
+                DriveId != Pool.DriveId)
             {
                 return false;
             }
             Pool.DriveRecordId = Id;
-            Data = this->ReadFields(Record, sizeof(std::uint16_t) + 1);
+            auto Data = this->ReadFields(Record, sizeof(std::uint16_t) + 1);
             if (!Data)
             {
                 return false;
@@ -448,22 +459,19 @@ namespace NanaZip::Codecs::Archive
                         return false;
                     }
                 }
-                if (!this->ReadFields(Record, 1))
-                {
-                    return false;
-                }
             }
             if (Version >= 2)
             {
-                Data = this->ReadFields(Record, 1);
-                if (!Data || this->ReadUInt8(Data) >= ScMediaTypeMax)
+                // From v6 a byte precedes the media type and two IDs follow.
+                const std::size_t MediaOffset = Version >= 6 ? 1 : 0;
+                Data = this->ReadFields(
+                    Record,
+                    Version >= 6 ? 2 + 2 * sizeof(MO_GUID) : 1);
+                if (!Data ||
+                    this->ReadUInt8(Data + MediaOffset) >= ScMediaTypeMax)
                 {
                     return false;
                 }
-            }
-            if (Version >= 6 && !this->ReadFields(Record, 2 * sizeof(MO_GUID)))
-            {
-                return false;
             }
             std::uint64_t DriveSize = 0;
             if (Version >= 5 && !this->ReadVariableUInt64(Record, DriveSize))
@@ -487,7 +495,7 @@ namespace NanaZip::Codecs::Archive
                     return false;
                 }
                 Pool.Regions.resize(Count);
-                for (StorageSpacesRange& Region : Pool.Regions)
+                for (auto& Region : Pool.Regions)
                 {
                     Data = this->ReadFields(Record, 2 * sizeof(std::uint64_t));
                     if (!Data)
@@ -502,20 +510,14 @@ namespace NanaZip::Codecs::Archive
             else
             {
                 Pool.Regions.resize(1);
-                StorageSpacesRange& Region = Pool.Regions[0];
+                auto& Region = Pool.Regions[0];
                 Region.Offset = SDB_DRIVE_DEFAULT_OFFSET;
-                if (!this->ReadVariableUInt64(Record, Region.Size) ||
+                if (!this->ReadCapacity(
+                    Record,
+                    Version >= SDB_DRIVE_BYTE_CAPACITY_VERSION,
+                    Region.Size) ||
                     (Version >= SDB_DRIVE_DATA_OFFSET_VERSION &&
                         !this->ReadVariableUInt64(Record, Region.Offset)))
-                {
-                    return false;
-                }
-                if (Version < SDB_DRIVE_BYTE_CAPACITY_VERSION &&
-                    !::MoMileFixedIntegerCheckedMultiplication64(
-                        &Region.Size,
-                        MO_FALSE,
-                        Region.Size,
-                        SDB_DEFAULT_ALLOCATION_UNIT))
                 {
                     return false;
                 }
@@ -529,7 +531,7 @@ namespace NanaZip::Codecs::Archive
 
             // Absolute addresses require a unique member origin.
             std::uint64_t End = 0;
-            for (StorageSpacesRange const& Region : Pool.Regions)
+            for (auto const& Region : Pool.Regions)
             {
                 if (!Region.Size ||
                     Region.Offset < End ||
@@ -544,13 +546,13 @@ namespace NanaZip::Codecs::Archive
             std::uint64_t Origin = End > this->m_PhysicalSize
                 ? End - this->m_PhysicalSize : 0;
             if (Start < Pool.ReservedSize ||
-                Origin != (std::min)(
+                Origin != MO_MIN(
                     Start - Pool.ReservedSize,
                     DriveSize - this->m_PhysicalSize))
             {
                 return false;
             }
-            for (StorageSpacesRange& Region : Pool.Regions)
+            for (auto& Region : Pool.Regions)
             {
                 Region.Offset -= Origin;
             }
@@ -563,25 +565,19 @@ namespace NanaZip::Codecs::Archive
             _In_ std::uint32_t Id,
             StorageSpacesConfiguration& Pool)
         {
-            const std::uint8_t* Data = this->ReadFields(
-                Record,
-                sizeof(MO_GUID));
-            if (!Data ||
-                !Id ||
+            if (!Id ||
                 Version < SDB_SPACE_MIN_FD_TYPE_VERSION ||
                 Version > SDB_SPACE_MAX_VERSION)
             {
                 return false;
             }
             StorageSpacesDisk& Disk = Pool.Disks[Id];
-            Disk.Id = this->ReadGuid(Data);
-            if (GUID_NULL == Disk.Id ||
-                !this->ReadString(Record, &Disk.Path) ||
-                !this->ReadString(Record))
+            if (!this->ReadIdentity(Record, Disk.Id, &Disk.Path) ||
+                GUID_NULL == Disk.Id)
             {
                 return false;
             }
-            Data = this->ReadFields(Record, sizeof(std::uint16_t) + 1);
+            auto Data = this->ReadFields(Record, sizeof(std::uint16_t) + 1);
             if (!Data)
             {
                 return false;
@@ -604,21 +600,12 @@ namespace NanaZip::Codecs::Archive
                 return false;
             }
 
-            if (!this->ReadVariableUInt64(Record, Disk.Size))
-            {
-                return false;
-            }
-            if (Version < SDB_SPACE_BYTE_CAPACITY_VERSION &&
-                !::MoMileFixedIntegerCheckedMultiplication64(
-                    &Disk.Size,
-                    MO_FALSE,
-                    Disk.Size,
-                    SDB_DEFAULT_ALLOCATION_UNIT))
-            {
-                return false;
-            }
             std::uint32_t Slot = 0;
-            if (!Disk.Size ||
+            if (!this->ReadCapacity(
+                Record,
+                Version >= SDB_SPACE_BYTE_CAPACITY_VERSION,
+                Disk.Size) ||
+                !Disk.Size ||
                 Disk.Size > INT64_MAX ||
                 !this->ReadVariableUInt32(Record, Slot))
             {
@@ -656,11 +643,8 @@ namespace NanaZip::Codecs::Archive
             }
             std::uint8_t Provisioning = this->ReadUInt8(Data);
             Disk.Thin = SpProvisioningTypeThin == Provisioning;
-            if (!Disk.Thin && SpProvisioningTypeFixed != Provisioning)
-            {
-                return false;
-            }
-            if (!this->ReadVariableUInt64(Record, Disk.SlabSize) ||
+            if ((!Disk.Thin && SpProvisioningTypeFixed != Provisioning) ||
+                !this->ReadVariableUInt64(Record, Disk.SlabSize) ||
                 !Disk.SlabSize ||
                 Disk.Size % Disk.SlabSize)
             {
@@ -686,17 +670,11 @@ namespace NanaZip::Codecs::Archive
             if (MediaType > ScMediaTypeMax ||
                 !MinFdType ||
                 MinFdType > MaxFdType ||
-                MaxFdType >= ScFdTypeMax)
-            {
-                return false;
-            }
-            if (NestedFdType &&
-                (NestedFdType < MinFdType ||
-                    NestedFdType >= MaxFdType))
-            {
-                return false;
-            }
-            if (HasDriveFd && this->ReadUInt8(Data) >= ScFdTypeMax)
+                MaxFdType >= ScFdTypeMax ||
+                (NestedFdType &&
+                    (NestedFdType < MinFdType ||
+                        NestedFdType >= MaxFdType)) ||
+                (HasDriveFd && this->ReadUInt8(Data) >= ScFdTypeMax))
             {
                 return false;
             }
@@ -770,7 +748,9 @@ namespace NanaZip::Codecs::Archive
             {
                 return false;
             }
-            return this->ReadFields(Record, NumberOfDrives * sizeof(MO_GUID));
+            // The drive list must occupy the entire remainder of the record.
+            return Record.Size ==
+                static_cast<std::uint64_t>(NumberOfDrives) * sizeof(MO_GUID);
         }
 
         bool ReadExtent(
@@ -778,46 +758,33 @@ namespace NanaZip::Codecs::Archive
             _In_ std::uint8_t Version,
             StorageSpacesConfiguration& Pool)
         {
-            if (Version > SDB_EXTENT_MAX_VERSION)
-            {
-                return false;
-            }
             if (Version >= 2)
             {
-                const std::uint8_t* Flags = this->ReadFields(
-                    Record,
-                    sizeof(std::uint16_t));
-                if (!Flags || this->ReadUInt16(Flags))
+                auto Flags = this->ReadFields(Record, sizeof(std::uint16_t));
+                if (Version > SDB_EXTENT_MAX_VERSION ||
+                    !Flags ||
+                    this->ReadUInt16(Flags))
                 {
                     return false;
                 }
             }
-            StorageSpacesExtent Extent;
+            Pool.Extents.emplace_back();
+            StorageSpacesExtent& Extent = Pool.Extents.back();
             std::uint32_t Column = 0;
-            if (!this->ReadVariableUInt64(Record, Extent.Size) ||
-                !this->ReadVariableUInt32(Record, Extent.SpaceRecordId) ||
-                !this->ReadVariableUInt64(Record, Extent.SpaceOffset) ||
-                !this->ReadVariableUInt32(Record, Column) ||
-                Column)
-            {
-                return false;
-            }
-            if (Version >= 2)
-            {
-                std::uint32_t CopyId = 0;
-                std::uint32_t ReplacementCopyId = 0;
-                if (!this->ReadVariableUInt32(Record, CopyId) ||
-                    !this->ReadVariableUInt32(Record, ReplacementCopyId) ||
-                    CopyId ||
-                    SDB_INVALID_COPY_ID != ReplacementCopyId)
-                {
-                    return false;
-                }
-            }
-            std::uint64_t DriveOffset = 0;
-            return this->ReadVariableUInt32(Record, Extent.DriveRecordId) &&
-                this->ReadVariableUInt64(Record, DriveOffset) &&
-                Pool.Extents.emplace(DriveOffset, Extent).second;
+            std::uint32_t CopyId = 0;
+            std::uint32_t ReplacementCopyId = 0;
+            return this->ReadVariableUInt64(Record, Extent.Size) &&
+                this->ReadVariableUInt32(Record, Extent.SpaceRecordId) &&
+                this->ReadVariableUInt64(Record, Extent.SpaceOffset) &&
+                this->ReadVariableUInt32(Record, Column) &&
+                !Column &&
+                (Version < 2 ||
+                    (this->ReadVariableUInt32(Record, CopyId) &&
+                        !CopyId &&
+                        this->ReadVariableUInt32(Record, ReplacementCopyId) &&
+                        SDB_INVALID_COPY_ID == ReplacementCopyId)) &&
+                this->ReadVariableUInt32(Record, Extent.DriveRecordId) &&
+                this->ReadVariableUInt64(Record, Extent.DriveOffset);
         }
 
         bool DecodeRecord(
@@ -868,8 +835,7 @@ namespace NanaZip::Codecs::Archive
                 return this->ReadDrive(Record, Version, Id, Pool) &&
                     !Record.Size;
             case SdbRecordTypeSpace:
-                return this->ReadSpace(Record, Version, Id, Pool) &&
-                    !Record.Size;
+                return this->ReadSpace(Record, Version, Id, Pool);
             case SdbRecordTypeExtent:
                 return this->ReadExtent(Record, Version, Pool) && !Record.Size;
             default:
@@ -889,28 +855,21 @@ namespace NanaZip::Codecs::Archive
             {
                 return hr;
             }
-            const std::uint8_t* Store = Data + sizeof(SC_HEADER);
-            MO_GUID Id = this->ReadGuid(
-                Store + offsetof(SDB_CONFIG_HEADER, Id));
-            std::uint32_t BlockSize = this->ReadUInt32(
-                Store + offsetof(SDB_CONFIG_HEADER, BlockSize));
-            std::uint16_t Status = this->ReadUInt16(
-                Store + offsetof(SDB_CONFIG_HEADER, ConfigStatus));
+            SDB_CONFIG_HEADER Store = {};
+            std::memcpy(&Store, Data + sizeof(SC_HEADER), sizeof(Store));
+            MO_GUID Id = this->ReadGuid(&Store.Id);
             std::uint16_t Version = this->ReadUInt16(
                 Data + offsetof(SC_HEADER, Version));
             if (SDB_CONFIG_HEADER_VERSION != Version ||
                 Id != (Space ? Space->Id : this->m_PoolId) ||
-                SDB_BLOCK_SIZE != BlockSize ||
-                SdbConfigStatusClean != Status)
+                SDB_BLOCK_SIZE != this->ReadUInt32(&Store.BlockSize) ||
+                SdbConfigStatusClean != this->ReadUInt16(&Store.ConfigStatus))
             {
                 return S_FALSE;
             }
-            std::uint64_t Sequence = this->ReadUInt64(
-                Store + offsetof(SDB_CONFIG_HEADER, ActiveSequence));
-            std::uint64_t Blocks = this->ReadUInt32(
-                Store + offsetof(SDB_CONFIG_HEADER, BlocksCount));
-            std::uint64_t Watermark = this->ReadUInt32(
-                Store + offsetof(SDB_CONFIG_HEADER, BlockWatermark));
+            std::uint64_t Sequence = this->ReadUInt64(&Store.ActiveSequence);
+            std::uint64_t Blocks = this->ReadUInt32(&Store.BlocksCount);
+            std::uint64_t Watermark = this->ReadUInt32(&Store.BlockWatermark);
             std::uint64_t Capacity = Blocks * SDB_BLOCK_SIZE;
             std::uint64_t Size = Watermark * SDB_BLOCK_SIZE;
             if (Watermark > Blocks ||
@@ -936,15 +895,15 @@ namespace NanaZip::Codecs::Archive
             const std::size_t Payload =
                 SDB_BLOCK_SIZE - sizeof(SDB_BLOCK_HEADER);
             std::map<std::uint32_t, std::vector<std::uint8_t>> Pending;
-            std::vector<std::uint8_t> Buffer((std::min<std::uint64_t>)(
+            std::vector<std::uint8_t> Buffer(MO_MIN(
                 Size - SC_HEADER_SIZE,
                 g_BufferSize));
-            std::uint32_t ActiveCount = 0;
+            bool HasActiveRecord = false;
             std::uint64_t Position = SC_HEADER_SIZE;
             Pool.BytesRead += SC_HEADER_SIZE;
             while (Position < Size)
             {
-                std::size_t Length = (std::min)(Size - Position, Buffer.size());
+                std::size_t Length = MO_MIN(Size - Position, Buffer.size());
                 hr = this->ReadFileStream(
                     Offset + Position,
                     Buffer.data(),
@@ -1000,16 +959,14 @@ namespace NanaZip::Codecs::Archive
                     SDB_RECORD_HEADER Info = {};
                     std::memcpy(&Info, Bytes, sizeof(Info));
                     std::uint16_t Flags = this->ReadUInt16(&Info.Flags);
-                    std::size_t BodySize = this->ReadUInt16(&Info.Size);
-                    std::size_t Required = sizeof(Info) + BodySize;
-                    if (Flags &&
-                        SDB_RECORD_FLAG_SKIP_ON_COMMIT != Flags &&
-                        SDB_RECORD_FLAG_SKIP_ON_CLEAN != Flags)
-                    {
-                        return S_FALSE;
-                    }
-                    if (!BodySize ||
-                        BodySize > SDB_MAX_RECORD_SIZE ||
+                    StorageSpacesRecord Record;
+                    Record.Size = this->ReadUInt16(&Info.Size);
+                    std::size_t Required = sizeof(Info) + Record.Size;
+                    if (!Record.Size ||
+                        Record.Size > SDB_MAX_RECORD_SIZE ||
+                        (Flags &&
+                            SDB_RECORD_FLAG_SKIP_ON_COMMIT != Flags &&
+                            SDB_RECORD_FLAG_SKIP_ON_CLEAN != Flags) ||
                         Parts != (Required + Payload - 1) / Payload)
                     {
                         return S_FALSE;
@@ -1020,23 +977,18 @@ namespace NanaZip::Codecs::Archive
                     }
                     if (SDB_RECORD_FLAG_SKIP_ON_CLEAN != Flags)
                     {
-                        StorageSpacesRecord Record;
                         Record.Data = Bytes + sizeof(Info);
-                        Record.Size = BodySize;
-                        ++ActiveCount;
-                        if (Space && ActiveCount != 1)
+                        if ((Space && HasActiveRecord) ||
+                            !this->DecodeRecord(
+                                Pool,
+                                Info,
+                                Record,
+                                Sequence,
+                                !Space))
                         {
                             return S_FALSE;
                         }
-                        if (!this->DecodeRecord(
-                            Pool,
-                            Info,
-                            Record,
-                            Sequence,
-                            !Space))
-                        {
-                            return S_FALSE;
-                        }
+                        HasActiveRecord = true;
                     }
                     if (Parts > 1)
                     {
@@ -1048,13 +1000,13 @@ namespace NanaZip::Codecs::Archive
                 if (OpenCallback)
                 {
                     hr = OpenCallback->SetCompleted(nullptr, &Pool.BytesRead);
-                    if (FAILED(hr))
+                    if (S_OK != hr)
                     {
                         return hr;
                     }
                 }
             }
-            return Pending.empty() && ActiveCount ? S_OK : S_FALSE;
+            return Pending.empty() && HasActiveRecord ? S_OK : S_FALSE;
         }
 
         bool MapExtents(StorageSpacesConfiguration& Pool)
@@ -1063,81 +1015,116 @@ namespace NanaZip::Codecs::Archive
             {
                 return false;
             }
+
+            // Check the member allocation across all disks before ordering
+            // the same records by their logical position within each disk.
             const std::uint64_t Unit = Pool.AllocationUnit;
+            const std::uint64_t DriveUnits = this->m_PhysicalSize / Unit;
+            std::sort(
+                Pool.Extents.begin(),
+                Pool.Extents.end(),
+                [](
+                    StorageSpacesExtent const& Left,
+                    StorageSpacesExtent const& Right)
+                {
+                    return Left.DriveOffset < Right.DriveOffset;
+                });
             std::uint64_t PreviousEnd = 0;
-            for (auto const& Entry : Pool.Extents)
+            for (auto const& Extent : Pool.Extents)
             {
-                StorageSpacesExtent const& Extent = Entry.second;
-                auto Space = Pool.Disks.find(Extent.SpaceRecordId);
-                if (Space == Pool.Disks.end() ||
-                    Extent.DriveRecordId != Pool.DriveRecordId)
+                if (Extent.DriveRecordId != Pool.DriveRecordId ||
+                    !Extent.Size ||
+                    Extent.DriveOffset < PreviousEnd ||
+                    Extent.DriveOffset >= DriveUnits ||
+                    Extent.Size > DriveUnits - Extent.DriveOffset)
                 {
                     return false;
                 }
-                StorageSpacesDisk& Disk = Space->second;
-                // Check both coordinates in allocation units before scaling.
-                std::uint64_t Size = Disk.SlabSize;
-                if (Size % Unit ||
-                    Extent.Size != Size / Unit ||
-                    Extent.SpaceOffset >= Disk.Size / Unit ||
-                    Extent.SpaceOffset % Extent.Size ||
-                    Entry.first < PreviousEnd ||
-                    Entry.first >= this->m_PhysicalSize / Unit)
-                {
-                    return false;
-                }
-                PreviousEnd = Entry.first + Extent.Size;
-                std::uint64_t Offset = Extent.SpaceOffset * Unit;
-                std::uint64_t Address = Entry.first * Unit;
-                Disk.MappedSize += Size;
-                for (StorageSpacesRange const& Region : Pool.Regions)
-                {
-                    if (Address >= Region.Size)
-                    {
-                        Address -= Region.Size;
-                        continue;
-                    }
-                    std::uint64_t& Block = Disk.BlockOffsets[Offset];
-                    if (Block)
-                    {
-                        return false;
-                    }
-                    Block = Region.Offset + Address;
-                    std::uint64_t Length = (std::min)(
-                        Size,
-                        Region.Size - Address);
-                    Offset += Length;
-                    Size -= Length;
-                    if (!Size)
-                    {
-                        break;
-                    }
-                    Address = 0;
-                }
-                if (Size)
-                {
-                    return false;
-                }
-                if (Disk.Thin)
-                {
-                    // Mark a gap only if the next slab is not already mapped.
-                    Disk.BlockOffsets.emplace(Offset, 0);
-                }
+                PreviousEnd = Extent.DriveOffset + Extent.Size;
             }
+
+            std::sort(
+                Pool.Extents.begin(),
+                Pool.Extents.end(),
+                [](
+                    StorageSpacesExtent const& Left,
+                    StorageSpacesExtent const& Right)
+                {
+                    return std::tie(Left.SpaceRecordId, Left.SpaceOffset) <
+                        std::tie(Right.SpaceRecordId, Right.SpaceOffset);
+                });
+            auto Extent = Pool.Extents.cbegin();
             std::vector<MO_GUID> Ids;
             for (auto& Entry : Pool.Disks)
             {
                 StorageSpacesDisk& Disk = Entry.second;
-                if (!Disk.MappedSize ||
-                    (!Disk.Thin &&
-                        Disk.MappedSize != Disk.Size))
+                std::uint64_t End = 0;
+                while (Extent != Pool.Extents.cend() &&
+                    Extent->SpaceRecordId == Entry.first)
+                {
+                    if (Disk.SlabSize % Unit ||
+                        Extent->Size != Disk.SlabSize / Unit ||
+                        Extent->SpaceOffset >= Disk.Size / Unit ||
+                        Extent->SpaceOffset % Extent->Size)
+                    {
+                        return false;
+                    }
+                    std::uint64_t Start = Extent->SpaceOffset * Unit;
+                    if (Start < End || (!Disk.Thin && Start != End))
+                    {
+                        return false;
+                    }
+                    if (Start > End)
+                    {
+                        NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE Gap = {};
+                        Gap.Offset = UINT64_MAX;
+                        Gap.Size = Start - End;
+                        Disk.Blocks.push_back(Gap);
+                    }
+                    End = Start + Disk.SlabSize;
+                    Disk.MappedSize += Disk.SlabSize;
+                    std::uint64_t Address = Extent->DriveOffset * Unit;
+                    std::uint64_t Size = Disk.SlabSize;
+                    for (auto const& Region : Pool.Regions)
+                    {
+                        if (Address >= Region.Size)
+                        {
+                            Address -= Region.Size;
+                            continue;
+                        }
+                        NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE Block = {};
+                        Block.Offset = Region.Offset + Address;
+                        Block.Size = MO_MIN(Size, Region.Size - Address);
+                        Disk.Blocks.push_back(Block);
+                        Size -= Block.Size;
+                        if (!Size)
+                        {
+                            break;
+                        }
+                        Address = 0;
+                    }
+                    if (Size)
+                    {
+                        return false;
+                    }
+                    ++Extent;
+                }
+                if (!End || (!Disk.Thin && End != Disk.Size))
                 {
                     return false;
                 }
-                // Every in-bounds read now lies between two known boundaries.
-                Disk.BlockOffsets.emplace(0, 0);
-                Disk.BlockOffsets.emplace(Disk.Size, 0);
+                if (End < Disk.Size)
+                {
+                    NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE Gap = {};
+                    Gap.Offset = UINT64_MAX;
+                    Gap.Size = Disk.Size - End;
+                    Disk.Blocks.push_back(Gap);
+                }
                 Ids.push_back(Disk.Id);
+            }
+            if (Extent != Pool.Extents.cend())
+            {
+                return false;
             }
             std::sort(
                 Ids.begin(),
@@ -1149,22 +1136,6 @@ namespace NanaZip::Codecs::Archive
                     return std::memcmp(&Left, &Right, sizeof(MO_GUID)) < 0;
                 });
             return std::adjacent_find(Ids.begin(), Ids.end()) == Ids.end();
-        }
-
-        StorageSpacesRange GetRange(
-            StorageSpacesDisk const& Disk,
-            _In_ std::uint64_t Offset,
-            _In_ std::uint64_t Size)
-        {
-            StorageSpacesRange Range;
-            auto Block = Disk.BlockOffsets.upper_bound(Offset);
-            Range.Size = (std::min)(Size, Block->first - Offset);
-            --Block;
-            if (Block->second)
-            {
-                Range.Offset = Block->second + (Offset - Block->first);
-            }
-            return Range;
         }
 
         HRESULT ReadSpaceStores(
@@ -1187,6 +1158,8 @@ namespace NanaZip::Codecs::Archive
             {
                 return S_FALSE;
             }
+            auto Block = Disk.Blocks.cbegin();
+            std::uint64_t Start = 0;
             std::uint64_t PreviousEnd = 0;
             for (auto const& Slot : Pool.Slots)
             {
@@ -1197,16 +1170,22 @@ namespace NanaZip::Codecs::Archive
                 {
                     return S_FALSE;
                 }
-                // The store must fit in one slab and one member region.
-                StorageSpacesRange Store = this->GetRange(Disk, Offset, Size);
-                if (Size != Store.Size)
+                // Slots are ordered. Each store must fit in one slab and
+                // one member region of the fully mapped configuration disk.
+                while (Offset - Start >= Block->Size)
+                {
+                    Start += Block->Size;
+                    ++Block;
+                }
+                std::uint64_t Within = Offset - Start;
+                if (Size > Block->Size - Within)
                 {
                     return S_FALSE;
                 }
                 PreviousEnd = Offset + Size;
                 HRESULT hr = this->ReadStore(
                     Pool,
-                    Store.Offset,
+                    Block->Offset + Within,
                     Slot.second,
                     OpenCallback);
                 if (S_OK != hr)
@@ -1225,28 +1204,37 @@ namespace NanaZip::Codecs::Archive
             std::uint32_t& Processed)
         {
             Processed = 0;
-            while (Processed < Size)
+            for (auto const& Block : Disk.Blocks)
             {
-                StorageSpacesRange Range = this->GetRange(
-                    Disk,
-                    Offset + Processed,
-                    Size - Processed);
-                if (!Range.Offset)
+                if (Offset >= Block.Size)
                 {
-                    std::memset(Buffer + Processed, 0, Range.Size);
+                    Offset -= Block.Size;
+                    continue;
+                }
+                std::uint32_t Length = static_cast<std::uint32_t>(MO_MIN(
+                    Block.Size - Offset,
+                    Size - Processed));
+                if (UINT64_MAX == Block.Offset)
+                {
+                    std::memset(Buffer + Processed, 0, Length);
                 }
                 else
                 {
                     HRESULT hr = this->ReadFileStream(
-                        Range.Offset,
+                        Block.Offset + Offset,
                         Buffer + Processed,
-                        Range.Size);
+                        Length);
                     if (S_OK != hr)
                     {
                         return hr;
                     }
                 }
-                Processed += static_cast<std::uint32_t>(Range.Size);
+                Processed += Length;
+                if (Processed == Size)
+                {
+                    break;
+                }
+                Offset = 0;
             }
             return S_OK;
         }
@@ -1352,7 +1340,7 @@ namespace NanaZip::Codecs::Archive
             if (OpenCallback)
             {
                 hr = OpenCallback->SetTotal(nullptr, &this->m_PhysicalSize);
-                if (FAILED(hr))
+                if (S_OK != hr)
                 {
                     return hr;
                 }
@@ -1387,7 +1375,7 @@ namespace NanaZip::Codecs::Archive
                 hr = this->SetDiskPath(
                     static_cast<std::uint32_t>(this->m_Items.size()),
                     Disk);
-                if (FAILED(hr))
+                if (S_OK != hr)
                 {
                     return hr;
                 }
@@ -1397,80 +1385,8 @@ namespace NanaZip::Codecs::Archive
             {
                 std::uint64_t Files = this->m_Items.size();
                 hr = OpenCallback->SetCompleted(&Files, nullptr);
-                if (FAILED(hr))
-                {
-                    return hr;
-                }
             }
-            return this->m_Items.empty() ? S_FALSE : S_OK;
-        }
-
-        HRESULT ExtractItemData(
-            StorageSpacesDisk const& Item,
-            _In_opt_ ISequentialOutStream* OutputStream,
-            _In_ IArchiveExtractCallback* ExtractCallback,
-            std::vector<std::uint8_t>& Buffer,
-            _In_ std::uint64_t Completed,
-            _Out_ PINT32 OutOperationResult)
-        {
-            *OutOperationResult = SevenZipExtractOperationResultSuccess;
-            std::uint64_t Position = 0;
-            while (Position < Item.Size)
-            {
-                std::uint32_t Size = static_cast<std::uint32_t>(
-                    (std::min)(Item.Size - Position, Buffer.size()));
-                std::uint32_t BytesRead = 0;
-                HRESULT hr = this->ReadDisk(
-                    Item,
-                    Position,
-                    Buffer.data(),
-                    Size,
-                    BytesRead);
-                if (FAILED(hr))
-                {
-                    return hr;
-                }
-                if (S_OK != hr)
-                {
-                    *OutOperationResult =
-                        SevenZipExtractOperationResultDataError;
-                    return S_OK;
-                }
-                if (OutputStream)
-                {
-                    std::uint32_t Written = 0;
-                    while (Written < Size)
-                    {
-                        std::uint32_t Processed = 0;
-                        hr = OutputStream->Write(
-                            Buffer.data() + Written,
-                            Size - Written,
-                            &Processed);
-                        if (FAILED(hr))
-                        {
-                            return hr;
-                        }
-                        if (!Processed || Processed > Size - Written)
-                        {
-                            return E_FAIL;
-                        }
-                        Written += Processed;
-                    }
-                }
-                Position += Size;
-                if (Position < Item.Size)
-                {
-                    std::uint64_t Progress = Completed + (std::min)(
-                        Position,
-                        UINT64_MAX - Completed);
-                    hr = ExtractCallback->SetCompleted(&Progress);
-                    if (FAILED(hr))
-                    {
-                        return hr;
-                    }
-                }
-            }
-            return S_OK;
+            return S_OK == hr && this->m_Items.empty() ? S_FALSE : hr;
         }
 
     public:
@@ -1500,7 +1416,7 @@ namespace NanaZip::Codecs::Archive
 
             std::uint64_t BundleSize = 0;
             HRESULT hr = Stream->Seek(0, STREAM_SEEK_END, &BundleSize);
-            if (FAILED(hr))
+            if (S_OK != hr)
             {
                 return hr;
             }
@@ -1600,14 +1516,10 @@ namespace NanaZip::Codecs::Archive
                 break;
             }
             case SevenZipArchiveSize:
-            {
-                Value->uhVal.QuadPart = Item.Size;
-                Value->vt = VT_UI8;
-                break;
-            }
             case SevenZipArchivePackSize:
             {
-                Value->uhVal.QuadPart = Item.MappedSize;
+                Value->uhVal.QuadPart = SevenZipArchiveSize == PropId
+                    ? Item.Size : Item.MappedSize;
                 Value->vt = VT_UI8;
                 break;
             }
@@ -1676,11 +1588,11 @@ namespace NanaZip::Codecs::Archive
                     return E_INVALIDARG;
                 }
                 StorageSpacesDisk const& Item = this->m_Items[ActualIndex];
-                TotalSize += (std::min)(Item.Size, UINT64_MAX - TotalSize);
+                TotalSize += MO_MIN(Item.Size, UINT64_MAX - TotalSize);
             }
 
             HRESULT hr = ExtractCallback->SetTotal(TotalSize);
-            if (FAILED(hr))
+            if (S_OK != hr)
             {
                 return hr;
             }
@@ -1689,16 +1601,15 @@ namespace NanaZip::Codecs::Archive
                 ? SevenZipExtractAskModeTest
                 : SevenZipExtractAskModeExtract;
 
-            std::vector<std::uint8_t> Buffer(g_BufferSize);
-            std::uint64_t Completed = 0;
+            UINT64 TotalCompleted = 0;
             for (std::uint32_t Index = 0; Index < NumItems; ++Index)
             {
                 std::uint32_t ActualIndex =
                     AllFilesMode ? Index : Indices[Index];
                 StorageSpacesDisk const& Item = this->m_Items[ActualIndex];
 
-                hr = ExtractCallback->SetCompleted(&Completed);
-                if (FAILED(hr))
+                hr = ExtractCallback->SetCompleted(&TotalCompleted);
+                if (S_OK != hr)
                 {
                     return hr;
                 }
@@ -1708,48 +1619,58 @@ namespace NanaZip::Codecs::Archive
                     ActualIndex,
                     &OutputStream,
                     AskMode);
-                if (FAILED(hr))
+                if (S_OK == hr)
                 {
-                    return hr;
+                    if (!OutputStream && !TestMode)
+                    {
+                        TotalCompleted += MO_MIN(
+                            Item.Size,
+                            UINT64_MAX - TotalCompleted);
+                        continue;
+                    }
+                    hr = Item.Size > UINT64_MAX - TotalCompleted
+                        ? E_INVALIDARG
+                        : ExtractCallback->PrepareOperation(AskMode);
                 }
 
-                std::uint64_t Start = Completed;
-                Completed += (std::min)(Item.Size, UINT64_MAX - Completed);
-                if (!OutputStream && !TestMode)
+                INT32 Result = SevenZipExtractOperationResultSuccess;
+                if (S_OK == hr)
                 {
-                    continue;
-                }
-
-                std::int32_t OperationResult =
-                    SevenZipExtractOperationResultSuccess;
-                hr = ExtractCallback->PrepareOperation(AskMode);
-                if (SUCCEEDED(hr))
-                {
-                    hr = this->ExtractItemData(
-                        Item,
+                    UINT64 NumberOfBytesWritten = 0;
+                    hr = ::NanaZipCodecsExtractArchiveFileItem(
+                        this->m_FileStream,
+                        Item.Blocks.data(),
+                        Item.Blocks.size(),
                         TestMode ? nullptr : OutputStream,
                         ExtractCallback,
-                        Buffer,
-                        Start,
-                        &OperationResult);
+                        TotalCompleted,
+                        &NumberOfBytesWritten,
+                        &Result);
+                    TotalCompleted += NumberOfBytesWritten;
+                    if (S_FALSE == hr &&
+                        SevenZipExtractOperationResultUnavailable == Result)
+                    {
+                        Result = SevenZipExtractOperationResultDataError;
+                        hr = S_OK;
+                    }
                 }
                 if (OutputStream)
                 {
                     OutputStream->Release();
                 }
-                if (FAILED(hr))
+                if (S_OK != hr)
                 {
                     return hr;
                 }
 
-                hr = ExtractCallback->SetOperationResult(OperationResult);
-                if (FAILED(hr))
+                hr = ExtractCallback->SetOperationResult(Result);
+                if (S_OK != hr)
                 {
                     return hr;
                 }
             }
 
-            return ExtractCallback->SetCompleted(&Completed);
+            return S_OK;
         }
 
         HRESULT STDMETHODCALLTYPE GetArchiveProperty(
@@ -1932,11 +1853,6 @@ namespace NanaZip::Codecs::Archive
                 return E_INVALIDARG;
             }
 
-            std::uint64_t Remaining = Item.Size - this->m_StreamPosition;
-            if (Remaining < Size)
-            {
-                Size = static_cast<UINT32>(Remaining);
-            }
             std::uint32_t Processed = 0;
             HRESULT hr = this->ReadDisk(
                 Item,
