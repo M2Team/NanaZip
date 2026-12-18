@@ -14,10 +14,8 @@
 
 #include <Mile.Mobility.Utilities.FixedInteger.h>
 
-#include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -25,7 +23,6 @@
 
 namespace
 {
-    const std::uint32_t g_BufferSize = 1U << 16;
     const std::uint32_t g_ReadableObject = 1;
     const std::uint32_t g_WritableObject = 2;
     const std::uint32_t g_ExecutableObject = 4;
@@ -39,8 +36,8 @@ namespace
     const std::size_t g_NameSize = 8;
     const std::uint32_t g_ChunkSize = 8192;
     const std::uint32_t g_SingleMemberHeaderSize = 0x400;
-    const std::uint16_t g_Windows31 = 0x030A;
-    const std::uint16_t g_Windows98 = 0x040A;
+    const std::uint16_t g_Windows3x = 0x030A;
+    const std::uint16_t g_Windows9x = 0x040A;
     const std::uint32_t g_SectorMarker = 4415;
 
     struct VxDBits
@@ -78,19 +75,13 @@ namespace
     const std::size_t g_PropertyItemsCount =
         sizeof(g_PropertyItems) / sizeof(*g_PropertyItems);
 
-    struct LePage
-    {
-        std::uint64_t Offset = 0;
-        std::uint64_t End = 0;
-    };
-
     struct LeItem
     {
         std::wstring Path;
         std::uint64_t Size = 0;
         std::uint64_t VirtualAddress = 0;
-        std::vector<LePage> Pages;
-        std::uint64_t Offset = 0;
+        std::vector<NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE> Blocks;
+        std::uint64_t UncompressedOffset = 0;
         std::vector<std::uint8_t> Prefix;
     };
 }
@@ -112,7 +103,6 @@ namespace NanaZip::Codecs::Archive
         std::uint32_t m_CachedSize = 0;
         std::uint8_t m_Chunk[g_ChunkSize];
         std::vector<LeItem> m_Items;
-        std::mutex m_Lock;
 
     private:
 
@@ -196,24 +186,22 @@ namespace NanaZip::Codecs::Archive
             std::uint64_t Checksums = this->ReadUInt32(&Header.e32_pagesum);
             if (Modules)
             {
-                End = (std::min)(End, Modules);
+                End = MO_MIN(End, Modules);
             }
             if (Names)
             {
-                End = (std::min)(End, Names);
+                End = MO_MIN(End, Names);
             }
             if (Checksums)
             {
-                End = (std::min)(End, Checksums);
+                End = MO_MIN(End, Checksums);
             }
             std::uint32_t Offsets[1024];
             std::uint32_t Length = 0;
             for (std::uint64_t Index = 0; Index < Count;)
             {
                 std::size_t Batch = static_cast<std::size_t>(
-                    (std::min<std::uint64_t>)(
-                        Count - Index,
-                        ARRAYSIZE(Offsets)));
+                    MO_MIN(Count - Index, ARRAYSIZE(Offsets)));
                 HRESULT hr = this->ReadFileStream(
                     Base + Table + Index * sizeof(std::uint32_t),
                     Offsets,
@@ -274,7 +262,7 @@ namespace NanaZip::Codecs::Archive
             {
                 return S_OK;
             }
-            std::string Data((std::min<std::uint32_t>)(Length, UINT16_MAX), 0);
+            std::string Data(MO_MIN(Length, UINT16_MAX), 0);
             hr = this->ReadFileStream(
                 Offset + sizeof(Entry),
                 Data.data(),
@@ -378,9 +366,9 @@ namespace NanaZip::Codecs::Archive
                 std::uint64_t Position = 0;
                 for (std::uint32_t Page = 0; Page < Pages;)
                 {
-                    std::uint32_t Batch = (std::min<std::uint32_t>)(
+                    std::uint32_t Batch = static_cast<std::uint32_t>(MO_MIN(
                         Pages - Page,
-                        sizeof(Entries) / g_PageEntrySize);
+                        sizeof(Entries) / g_PageEntrySize));
                     hr = this->ReadFileStream(
                         Map + (First - 1ULL + Page) * g_PageEntrySize,
                         Entries,
@@ -409,24 +397,23 @@ namespace NanaZip::Codecs::Archive
                         {
                             return S_FALSE;
                         }
-                        LePage Stored = {};
-                        Stored.Offset = Data + (Number - 1ULL) * PageSize;
-                        std::uint64_t Bytes = (std::min<std::uint64_t>)(
+                        NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE Block = {};
+                        Block.Offset = Data + (Number - 1ULL) * PageSize;
+                        Block.Size = MO_MIN(
                             VirtualSize - Position,
                             Number == PageCount ? LastSize : PageSize);
-                        if (Stored.Offset > this->m_PhysicalSize ||
-                            Bytes > this->m_PhysicalSize - Stored.Offset)
+                        if (Block.Offset > this->m_PhysicalSize ||
+                            Block.Size > this->m_PhysicalSize - Block.Offset)
                         {
                             return S_FALSE;
                         }
-                        Item.Size += Bytes;
-                        Stored.End = Item.Size;
-                        Item.Pages.push_back(Stored);
+                        Item.Size += Block.Size;
+                        Item.Blocks.push_back(Block);
                         Position += PageSize;
                     }
                     Page += Batch;
                 }
-                if (Item.Pages.empty())
+                if (Item.Blocks.empty())
                 {
                     continue;
                 }
@@ -647,7 +634,7 @@ namespace NanaZip::Codecs::Archive
                 {
                     return S_FALSE;
                 }
-                std::size_t Length = (std::min)(
+                std::size_t Length = MO_MIN(
                     Size,
                     this->m_CachedSize - Within);
                 std::memcpy(Buffer, this->m_Chunk + Within, Length);
@@ -736,9 +723,7 @@ namespace NanaZip::Codecs::Archive
                 return S_FALSE;
             }
             IMAGE_VXD_HEADER Header = {};
-            std::size_t Bytes = (std::min<std::size_t>)(
-                HeaderSize,
-                sizeof(Header));
+            std::size_t Bytes = MO_MIN(HeaderSize, sizeof(Header));
             HRESULT hr = this->ReadLibrary(
                 Start,
                 reinterpret_cast<PBYTE>(&Header),
@@ -760,8 +745,8 @@ namespace NanaZip::Codecs::Archive
                 this->ReadUInt32(&Header.e32_objtab) >= sizeof(Header);
             std::uint32_t NameSize = this->ReadUInt32(&Header.e32_cbnrestab);
             if (NameSize &&
-                (g_Windows31 == LibraryVersion ||
-                    g_Windows98 == LibraryVersion))
+                (g_Windows3x == LibraryVersion ||
+                    g_Windows9x == LibraryVersion))
             {
                 std::uint64_t Names = this->ReadUInt32(&Header.e32_nrestab);
                 std::uint64_t Data = this->ReadUInt32(&Header.e32_datapage);
@@ -792,7 +777,7 @@ namespace NanaZip::Codecs::Archive
                         return S_FALSE;
                     }
                     std::uint64_t Padding = (Names - Size) % 512;
-                    if (g_Windows98 == LibraryVersion)
+                    if (g_Windows9x == LibraryVersion)
                     {
                         if (!HasResourceFields ||
                             (Padding && (Padding > 3 || Names % 4)) ||
@@ -847,7 +832,17 @@ namespace NanaZip::Codecs::Archive
                 }
             }
             Item.Path += L".vxd";
-            Item.Offset = Start;
+            if (this->m_Chunks.empty())
+            {
+                NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE Block = {};
+                Block.Offset = Start + Bytes;
+                Block.Size = End - Block.Offset;
+                Item.Blocks.push_back(Block);
+            }
+            else
+            {
+                Item.UncompressedOffset = Start + Bytes - this->m_HeaderOffset;
+            }
             // A library member has no original MZ stub. Supply a minimal
             // DOS header and keep all LE-relative fields and payload bytes.
             IMAGE_DOS_HEADER Dos = {};
@@ -980,142 +975,6 @@ namespace NanaZip::Codecs::Archive
                 }
             }
             return this->OpenLibrary(Header, OpenCallback);
-        }
-
-        HRESULT ReadItem(
-            LeItem const& Item,
-            std::size_t& PageIndex,
-            _In_ std::uint64_t Position,
-            _Out_ PBYTE Buffer,
-            _In_ std::uint32_t Size)
-        {
-            std::lock_guard<std::mutex> Guard(this->m_Lock);
-            std::uint32_t Processed = 0;
-            // Generated version text is entirely resident. A rebuilt driver
-            // has only its new headers here, followed by library data.
-            if (Position < Item.Prefix.size())
-            {
-                Processed = static_cast<std::uint32_t>(
-                    (std::min<std::size_t>)(
-                        Size,
-                        Item.Prefix.size() - Position));
-                std::memcpy(
-                    Buffer,
-                    Item.Prefix.data() + Position,
-                    Processed);
-                Position += Processed;
-                if (Processed == Size)
-                {
-                    return S_OK;
-                }
-            }
-            if (this->m_IsLibrary)
-            {
-                return this->ReadLibrary(
-                    Item.Offset + Position - sizeof(IMAGE_DOS_HEADER),
-                    Buffer + Processed,
-                    Size - Processed);
-            }
-
-            // The last physical page may be short and appear anywhere in
-            // the map. Use the stored end positions, not virtual page sizes.
-            while (Processed < Size)
-            {
-                if (PageIndex >= Item.Pages.size())
-                {
-                    return S_FALSE;
-                }
-                LePage const& Page = Item.Pages[PageIndex];
-                std::uint64_t Start = PageIndex
-                    ? Item.Pages[PageIndex - 1].End : 0;
-                std::uint32_t Length = static_cast<std::uint32_t>(
-                    (std::min<std::uint64_t>)(
-                        Size - Processed,
-                        Page.End - Position));
-                HRESULT hr = this->ReadFileStream(
-                    Page.Offset + (Position - Start),
-                    Buffer + Processed,
-                    Length);
-                if (S_OK != hr)
-                {
-                    return hr;
-                }
-                Processed += Length;
-                Position += Length;
-                if (Position == Page.End)
-                {
-                    ++PageIndex;
-                }
-            }
-            return S_OK;
-        }
-
-        HRESULT ExtractItemData(
-            LeItem const& Item,
-            _In_opt_ ISequentialOutStream* OutputStream,
-            _In_ IArchiveExtractCallback* ExtractCallback,
-            std::vector<std::uint8_t>& Buffer,
-            _In_ std::uint64_t Completed,
-            _Out_ PINT32 OutOperationResult)
-        {
-            *OutOperationResult = SevenZipExtractOperationResultSuccess;
-            std::size_t PageIndex = 0;
-            std::uint64_t Position = 0;
-            while (Position < Item.Size)
-            {
-                std::uint32_t Size = static_cast<std::uint32_t>(
-                    (std::min)(Item.Size - Position, Buffer.size()));
-                HRESULT hr = this->ReadItem(
-                    Item,
-                    PageIndex,
-                    Position,
-                    Buffer.data(),
-                    Size);
-                if (FAILED(hr))
-                {
-                    return hr;
-                }
-                if (S_OK != hr)
-                {
-                    *OutOperationResult =
-                        SevenZipExtractOperationResultDataError;
-                    return S_OK;
-                }
-                if (OutputStream)
-                {
-                    std::uint32_t Written = 0;
-                    while (Written < Size)
-                    {
-                        std::uint32_t Processed = 0;
-                        hr = OutputStream->Write(
-                            Buffer.data() + Written,
-                            Size - Written,
-                            &Processed);
-                        if (S_OK != hr)
-                        {
-                            return hr;
-                        }
-                        if (!Processed || Processed > Size - Written)
-                        {
-                            return E_FAIL;
-                        }
-                        Written += Processed;
-                    }
-                }
-                Position += Size;
-                if (Position < Item.Size)
-                {
-                    std::uint64_t Progress = Completed + (std::min)(
-                        Position,
-                        UINT64_MAX - Completed);
-                    hr = ExtractCallback->SetCompleted(&Progress);
-                    if (S_OK != hr)
-                    {
-                        return hr;
-                    }
-                }
-            }
-            return S_OK;
         }
 
     public:
@@ -1275,7 +1134,7 @@ namespace NanaZip::Codecs::Archive
             }
             case SevenZipArchiveVirtualAddress:
             {
-                if (!Item.Pages.empty())
+                if (!this->m_IsLibrary && !Item.Blocks.empty())
                 {
                     Value->uhVal.QuadPart = Item.VirtualAddress;
                     Value->vt = VT_UI8;
@@ -1324,7 +1183,7 @@ namespace NanaZip::Codecs::Archive
                     return E_INVALIDARG;
                 }
                 LeItem const& Item = this->m_Items[ActualIndex];
-                TotalSize += (std::min)(Item.Size, UINT64_MAX - TotalSize);
+                TotalSize += MO_MIN(Item.Size, UINT64_MAX - TotalSize);
             }
 
             HRESULT hr = ExtractCallback->SetTotal(TotalSize);
@@ -1337,15 +1196,14 @@ namespace NanaZip::Codecs::Archive
                 ? SevenZipExtractAskModeTest
                 : SevenZipExtractAskModeExtract;
 
-            std::vector<std::uint8_t> Buffer(g_BufferSize);
-            std::uint64_t Completed = 0;
+            UINT64 TotalCompleted = 0;
             for (std::uint32_t Index = 0; Index < NumItems; ++Index)
             {
                 std::uint32_t ActualIndex =
                     AllFilesMode ? Index : Indices[Index];
                 LeItem const& Item = this->m_Items[ActualIndex];
 
-                hr = ExtractCallback->SetCompleted(&Completed);
+                hr = ExtractCallback->SetCompleted(&TotalCompleted);
                 if (S_OK != hr)
                 {
                     return hr;
@@ -1356,28 +1214,87 @@ namespace NanaZip::Codecs::Archive
                     ActualIndex,
                     &OutputStream,
                     AskMode);
-                std::uint64_t Start = Completed;
-                Completed += (std::min)(Item.Size, UINT64_MAX - Completed);
-                if (S_OK == hr && !OutputStream && !TestMode)
+                if (S_OK == hr)
                 {
-                    continue;
+                    if (!OutputStream && !TestMode)
+                    {
+                        TotalCompleted += MO_MIN(
+                            Item.Size,
+                            UINT64_MAX - TotalCompleted);
+                        continue;
+                    }
+                    hr = Item.Size > UINT64_MAX - TotalCompleted
+                        ? E_INVALIDARG
+                        : ExtractCallback->PrepareOperation(AskMode);
                 }
 
-                std::int32_t OperationResult =
-                    SevenZipExtractOperationResultSuccess;
-                if (S_OK == hr)
+                INT32 Result = SevenZipExtractOperationResultSuccess;
+                const BYTE* Data = Item.Prefix.data();
+                std::size_t Available = Item.Prefix.size();
+                std::uint64_t Offset = Item.UncompressedOffset;
+                std::uint64_t Remaining = this->m_Chunks.empty()
+                    ? Available
+                    : Item.Size;
+                while (S_OK == hr && Remaining)
                 {
-                    hr = ExtractCallback->PrepareOperation(AskMode);
+                    if (!Available)
+                    {
+                        std::size_t Start = Offset % g_ChunkSize;
+                        hr = this->LoadChunk(static_cast<std::uint32_t>(
+                            Offset / g_ChunkSize));
+                        if (S_FALSE == hr ||
+                            (S_OK == hr && Start >= this->m_CachedSize))
+                        {
+                            Result = SevenZipExtractOperationResultDataError;
+                            hr = S_OK;
+                            break;
+                        }
+                        if (S_OK != hr)
+                        {
+                            break;
+                        }
+                        Available = this->m_CachedSize - Start;
+                        Data = this->m_Chunk + Start;
+                        Offset += Available;
+                    }
+                    UINT32 Size = static_cast<UINT32>(MO_MIN(
+                        Remaining,
+                        MO_MIN(Available, 64U * 1024)));
+                    UINT32 Written = Size;
+                    if (!TestMode)
+                    {
+                        hr = OutputStream->Write(Data, Size, &Written);
+                        if (S_OK != hr || !Written)
+                        {
+                            hr = S_OK == hr ? E_FAIL : hr;
+                            break;
+                        }
+                    }
+                    Data += Written;
+                    Available -= Written;
+                    Remaining -= Written;
+                    TotalCompleted += Written;
+                    hr = ExtractCallback->SetCompleted(&TotalCompleted);
                 }
-                if (S_OK == hr)
+                if (S_OK == hr && !Item.Blocks.empty())
                 {
-                    hr = this->ExtractItemData(
-                        Item,
+                    UINT64 NumberOfBytesWritten = 0;
+                    hr = ::NanaZipCodecsExtractArchiveFileItem(
+                        this->m_FileStream,
+                        Item.Blocks.data(),
+                        Item.Blocks.size(),
                         TestMode ? nullptr : OutputStream,
                         ExtractCallback,
-                        Buffer,
-                        Start,
-                        &OperationResult);
+                        TotalCompleted,
+                        &NumberOfBytesWritten,
+                        &Result);
+                    TotalCompleted += NumberOfBytesWritten;
+                    if (S_FALSE == hr &&
+                        SevenZipExtractOperationResultUnavailable == Result)
+                    {
+                        Result = SevenZipExtractOperationResultDataError;
+                        hr = S_OK;
+                    }
                 }
                 if (OutputStream)
                 {
@@ -1388,14 +1305,14 @@ namespace NanaZip::Codecs::Archive
                     return hr;
                 }
 
-                hr = ExtractCallback->SetOperationResult(OperationResult);
+                hr = ExtractCallback->SetOperationResult(Result);
                 if (S_OK != hr)
                 {
                     return hr;
                 }
             }
 
-            return ExtractCallback->SetCompleted(&Completed);
+            return S_OK;
         }
 
         HRESULT STDMETHODCALLTYPE GetArchiveProperty(
