@@ -21,7 +21,7 @@ For preview-only releases, please see
   - SafeTensors file (Thanks to gpt-6.3-astra max @ pi agent.)
   - GGUF file (Thanks to gpt-6.3-astra max @ pi agent.)
   - Windows Side-by-Side (SxS) compressed file (Thanks to gpt-6.3-astra max @ pi
-    agent.))
+    agent.)
   - Windows Registry Hive (Thanks to gpt-6.3-astra max @ pi agent.)
   - .NET Single File Application bundle compressed file extraction (Thanks to
     gpt-6.3-astra max @ pi agent.)
