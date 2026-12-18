@@ -12,7 +12,6 @@
 
 #include "NanaZip.Codecs.SevenZipWrapper.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <set>
@@ -61,8 +60,6 @@ namespace
     const std::size_t g_PropertyItemsCount =
         sizeof(g_PropertyItems) / sizeof(*g_PropertyItems);
 
-    const std::size_t g_ExtractBufferSize = 64 * 1024;
-
     const MO_UINT64 g_TicksPerTenMilliseconds = 100000ULL;
     const MO_UINT64 g_TicksPerQuarterHour = 15ULL * 60ULL * 10000000ULL;
 
@@ -70,12 +67,11 @@ namespace
     {
         std::wstring Path;
         bool IsDirectory = false;
-        bool NoFatChain = false;
         std::uint16_t Attributes = 0;
-        std::uint32_t FirstCluster = 0;
         std::uint64_t FileSize = 0;
-        std::uint64_t ValidDataLength = 0;
         std::uint64_t PackSize = 0;
+        std::vector<NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE> Blocks;
+        bool HasDataError = false;
         bool HasCreationTime = false;
         bool HasModifiedTime = false;
         bool HasAccessTime = false;
@@ -150,10 +146,8 @@ namespace NanaZip::Codecs::Archive
         IInStream* m_FileStream = nullptr;
         std::uint64_t m_StreamSize = 0;
         std::uint64_t m_PhysicalSize = 0;
-        std::uint64_t m_HeadersSize = 0;
         std::uint64_t m_FreeSpace = 0;
         std::uint64_t m_ActiveFatByteOffset = 0;
-        std::uint64_t m_ActiveFatByteLength = 0;
         std::uint64_t m_ClusterHeapByteOffset = 0;
         std::uint32_t m_SectorSize = 0;
         std::uint32_t m_ClusterSize = 0;
@@ -196,24 +190,6 @@ namespace NanaZip::Codecs::Archive
             return ::MoMileFixedIntegerReadLittleEndian64(BaseAddress);
         }
 
-        std::int8_t ReadInt8(
-            const void* BaseAddress)
-        {
-            return static_cast<std::int8_t>(this->ReadUInt8(BaseAddress));
-        }
-
-        std::int16_t ReadInt16(
-            const void* BaseAddress)
-        {
-            return static_cast<std::int16_t>(this->ReadUInt16(BaseAddress));
-        }
-
-        std::int32_t ReadInt32(
-            const void* BaseAddress)
-        {
-            return static_cast<std::int32_t>(this->ReadUInt32(BaseAddress));
-        }
-
         std::int64_t ReadInt64(
             const void* BaseAddress)
         {
@@ -225,50 +201,33 @@ namespace NanaZip::Codecs::Archive
             _Out_ PVOID Buffer,
             _In_ SIZE_T NumberOfBytesToRead)
         {
-            if (!this->m_FileStream)
+            if (Offset > MAXLONGLONG ||
+                Offset > this->m_StreamSize ||
+                NumberOfBytesToRead > this->m_StreamSize - Offset)
             {
                 return S_FALSE;
             }
 
-            if (Offset > static_cast<std::uint64_t>(MO_INT64_MAX))
-            {
-                return S_FALSE;
-            }
-
-            MO_UINT64 EndOffset = 0;
-            if (!::MoMileFixedIntegerCheckedAddition64(
-                &EndOffset,
-                MO_FALSE,
-                Offset,
-                static_cast<MO_UINT64>(NumberOfBytesToRead)))
-            {
-                return S_FALSE;
-            }
-            if (EndOffset > this->m_StreamSize)
-            {
-                return S_FALSE;
-            }
-
-            if (SUCCEEDED(this->m_FileStream->Seek(
+            HRESULT hr = this->m_FileStream->Seek(
                 static_cast<INT64>(Offset),
                 STREAM_SEEK_SET,
-                nullptr)))
+                nullptr);
+            if (S_OK != hr)
             {
-                SIZE_T NumberOfBytesRead = 0;
-                if (SUCCEEDED(::NanaZipCodecsReadInputStream(
-                    this->m_FileStream,
-                    Buffer,
-                    NumberOfBytesToRead,
-                    &NumberOfBytesRead)))
-                {
-                    if (NumberOfBytesToRead == NumberOfBytesRead)
-                    {
-                        return S_OK;
-                    }
-                }
+                return hr;
             }
 
-            return S_FALSE;
+            SIZE_T NumberOfBytesRead = 0;
+            hr = ::NanaZipCodecsReadInputStream(
+                this->m_FileStream,
+                Buffer,
+                NumberOfBytesToRead,
+                &NumberOfBytesRead);
+            if (S_OK != hr)
+            {
+                return hr;
+            }
+            return NumberOfBytesToRead == NumberOfBytesRead ? S_OK : S_FALSE;
         }
 
         bool ConvertTimestamp(
@@ -404,131 +363,37 @@ namespace NanaZip::Codecs::Archive
         bool IsValidClusterIndex(
             _In_ std::uint32_t ClusterIndex) const
         {
-            if (ClusterIndex < FPP_FIRST_DATA_CLUSTER)
-            {
-                return false;
-            }
-            MO_UINT32 RelativeIndex = 0;
-            if (!::MoMileFixedIntegerCheckedSubtraction32(
-                &RelativeIndex,
-                MO_FALSE,
-                ClusterIndex,
-                FPP_FIRST_DATA_CLUSTER))
-            {
-                return false;
-            }
-            return RelativeIndex < this->m_ClusterCount;
+            return ClusterIndex >= FPP_FIRST_DATA_CLUSTER &&
+                ClusterIndex - FPP_FIRST_DATA_CLUSTER < this->m_ClusterCount;
         }
 
-        bool GetClusterByteOffset(
-            _In_ std::uint32_t ClusterIndex,
-            _Out_ PMO_UINT64 ByteOffset) const
+        std::uint64_t GetClusterAlignedSize(_In_ std::uint64_t Size) const
         {
-            if (!this->IsValidClusterIndex(ClusterIndex))
-            {
-                return false;
-            }
-
-            std::uint32_t RelativeCluster =
-                ClusterIndex - FPP_FIRST_DATA_CLUSTER;
-            MO_UINT64 RelativeBytes = 0;
-            if (!::MoMileFixedIntegerCheckedMultiplication64(
-                &RelativeBytes,
-                MO_FALSE,
-                static_cast<MO_UINT64>(RelativeCluster),
-                static_cast<MO_UINT64>(this->m_ClusterSize)))
-            {
-                return false;
-            }
-
-            return ::MoMileFixedIntegerCheckedAddition64(
-                ByteOffset,
-                MO_FALSE,
-                this->m_ClusterHeapByteOffset,
-                RelativeBytes);
+            // Lengths were checked as nonnegative signed 64-bit values.
+            std::uint64_t Mask = this->m_ClusterSize - 1U;
+            return (Size + Mask) & ~Mask;
         }
 
-        bool GetClusterAlignedSize(
-            _In_ std::uint64_t DataLength,
-            _Out_ PMO_UINT64 AlignedSize) const
-        {
-            if (0 == DataLength)
-            {
-                *AlignedSize = 0;
-                return true;
-            }
-
-            MO_UINT64 ClusterSize64 =
-                static_cast<MO_UINT64>(this->m_ClusterSize);
-            MO_UINT64 Padded = 0;
-            if (!::MoMileFixedIntegerCheckedAddition64(
-                &Padded,
-                MO_FALSE,
-                DataLength,
-                ClusterSize64 - 1ULL))
-            {
-                return false;
-            }
-
-            *AlignedSize = Padded & ~(ClusterSize64 - 1ULL);
-            return true;
-        }
-
-        bool ReadFatEntry(
+        HRESULT ReadFatEntry(
             _In_ std::uint32_t ClusterIndex,
             _Out_ PMO_UINT32 EntryValue)
         {
-            if (!this->IsValidClusterIndex(ClusterIndex))
-            {
-                return false;
-            }
-
-            MO_UINT64 EntryByteOffsetInFat = 0;
-            if (!::MoMileFixedIntegerCheckedMultiplication64(
-                &EntryByteOffsetInFat,
-                MO_FALSE,
-                static_cast<MO_UINT64>(ClusterIndex),
-                sizeof(std::uint32_t)))
-            {
-                return false;
-            }
-
-            MO_UINT64 EntryEndInFat = 0;
-            if (!::MoMileFixedIntegerCheckedAddition64(
-                &EntryEndInFat,
-                MO_FALSE,
-                EntryByteOffsetInFat,
-                sizeof(std::uint32_t)) ||
-                EntryEndInFat > this->m_ActiveFatByteLength)
-            {
-                return false;
-            }
-
-            MO_UINT64 SectorMask =
-                ~static_cast<MO_UINT64>(this->m_SectorSize - 1U);
-            MO_UINT64 SectorOffsetInFat = EntryByteOffsetInFat & SectorMask;
-            MO_UINT64 AbsoluteSectorOffset = 0;
-            if (!::MoMileFixedIntegerCheckedAddition64(
-                &AbsoluteSectorOffset,
-                MO_FALSE,
-                this->m_ActiveFatByteOffset,
-                SectorOffsetInFat))
-            {
-                return false;
-            }
+            std::uint64_t EntryByteOffsetInFat =
+                static_cast<std::uint64_t>(ClusterIndex) * sizeof(*EntryValue);
+            std::uint64_t SectorOffsetInFat = EntryByteOffsetInFat &
+                ~static_cast<std::uint64_t>(this->m_SectorSize - 1U);
+            std::uint64_t AbsoluteSectorOffset =
+                this->m_ActiveFatByteOffset + SectorOffsetInFat;
 
             if (AbsoluteSectorOffset != this->m_CachedFatSectorOffset)
             {
-                if (this->m_CachedFatSector.size() != this->m_SectorSize)
-                {
-                    this->m_CachedFatSector.resize(this->m_SectorSize);
-                }
-                if (S_OK != this->ReadFileStream(
+                HRESULT hr = this->ReadFileStream(
                     AbsoluteSectorOffset,
                     this->m_CachedFatSector.data(),
-                    this->m_SectorSize))
+                    this->m_SectorSize);
+                if (S_OK != hr)
                 {
-                    return false;
+                    return hr;
                 }
                 this->m_CachedFatSectorOffset = AbsoluteSectorOffset;
             }
@@ -537,138 +402,112 @@ namespace NanaZip::Codecs::Archive
                 EntryByteOffsetInFat - SectorOffsetInFat);
             *EntryValue = this->ReadUInt32(
                 this->m_CachedFatSector.data() + OffsetInSector);
-            return true;
+            return S_OK;
         }
 
-        bool BuildClusterList(
-            _In_ std::uint32_t FirstCluster,
+        // Only the root directory has no declared length. A broken chain
+        // leaves no blocks; an input error must instead abort the open.
+        HRESULT BuildBlockList(
+            _In_ std::uint32_t Cluster,
             _In_ bool NoFatChain,
-            _In_ bool HasKnownLength,
             _In_ std::uint64_t DataLength,
-            _Out_ std::vector<std::uint32_t>& Clusters)
+            _In_ std::uint64_t ValidDataLength,
+            std::vector<NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE>& Blocks)
         {
-            Clusters.clear();
-
-            if (HasKnownLength && 0 == DataLength)
+            Blocks.clear();
+            std::uint64_t ClusterSize = this->m_ClusterSize;
+            std::uint64_t Count = DataLength
+                ? this->GetClusterAlignedSize(DataLength) / ClusterSize
+                : FPP_MAX_DIRECTORY_SIZE / ClusterSize;
+            if (DataLength && Count > this->m_ClusterCount)
             {
-                return 0 == FirstCluster;
+                return S_OK;
             }
 
-            if (!this->IsValidClusterIndex(FirstCluster))
+            std::uint64_t Remaining = DataLength
+                ? ValidDataLength
+                : FPP_MAX_DIRECTORY_SIZE;
+            std::set<std::uint32_t> Visited;
+            while (Count && this->IsValidClusterIndex(Cluster))
             {
-                return false;
-            }
-
-            std::uint64_t NeededClusters = this->m_ClusterCount;
-            if (HasKnownLength)
-            {
-                MO_UINT64 AlignedBytes = 0;
-                if (!this->GetClusterAlignedSize(DataLength, &AlignedBytes))
+                std::uint32_t Relative = Cluster - FPP_FIRST_DATA_CLUSTER;
+                if (NoFatChain)
                 {
-                    return false;
-                }
-                NeededClusters = AlignedBytes / this->m_ClusterSize;
-                if (0 == NeededClusters ||
-                    NeededClusters > this->m_ClusterCount)
-                {
-                    return false;
-                }
-            }
-
-            if (NoFatChain)
-            {
-                if (!HasKnownLength)
-                {
-                    return false;
-                }
-
-                MO_UINT32 Count32 = static_cast<MO_UINT32>(NeededClusters);
-                MO_UINT32 LastClusterOffset = 0;
-                if (!::MoMileFixedIntegerCheckedAddition32(
-                    &LastClusterOffset,
-                    MO_FALSE,
-                    FirstCluster - FPP_FIRST_DATA_CLUSTER,
-                    Count32 - 1U) ||
-                    LastClusterOffset >= this->m_ClusterCount)
-                {
-                    return false;
-                }
-
-                Clusters.reserve(Count32);
-                for (std::uint32_t i = 0; i < Count32; ++i)
-                {
-                    Clusters.push_back(FirstCluster + i);
-                }
-                return true;
-            }
-
-            std::uint32_t CurrentCluster = FirstCluster;
-            while (true)
-            {
-                if (!this->IsValidClusterIndex(CurrentCluster))
-                {
-                    return false;
-                }
-                if (Clusters.size() >= NeededClusters ||
-                    Clusters.size() >= this->m_ClusterCount)
-                {
-                    return false;
-                }
-
-                Clusters.push_back(CurrentCluster);
-
-                MO_UINT32 NextCluster = 0;
-                if (!this->ReadFatEntry(CurrentCluster, &NextCluster))
-                {
-                    return false;
-                }
-
-                if (FPP_CLUSTER_BAD == NextCluster ||
-                    FPP_CLUSTER_FREE == NextCluster)
-                {
-                    return false;
-                }
-
-                if (FPP_CLUSTER_LAST == NextCluster)
-                {
-                    if (HasKnownLength && Clusters.size() != NeededClusters)
+                    if (Count > this->m_ClusterCount - Relative)
                     {
-                        return false;
+                        break;
                     }
-                    break;
+                    Count = 0;
                 }
-
-                if (HasKnownLength && Clusters.size() == NeededClusters)
+                else
                 {
-                    break;
+                    if (!Visited.insert(Cluster).second)
+                    {
+                        break;
+                    }
+                    std::uint32_t Next = 0;
+                    HRESULT hr = this->ReadFatEntry(Cluster, &Next);
+                    if (S_OK != hr)
+                    {
+                        return hr;
+                    }
+                    if (FPP_CLUSTER_BAD == Next ||
+                        FPP_CLUSTER_FREE == Next ||
+                        (DataLength && Count > 1 && FPP_CLUSTER_LAST == Next))
+                    {
+                        break;
+                    }
+                    Cluster = Next;
+                    --Count;
                 }
 
-                CurrentCluster = NextCluster;
-            }
+                if (Remaining)
+                {
+                    NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE Block = {};
+                    Block.Offset = this->m_ClusterHeapByteOffset +
+                        Relative * ClusterSize;
+                    Block.Size = NoFatChain
+                        ? Remaining
+                        : MO_MIN(Remaining, ClusterSize);
+                    if (!Blocks.empty() &&
+                        Blocks.back().Offset + Blocks.back().Size ==
+                            Block.Offset)
+                    {
+                        Blocks.back().Size += Block.Size;
+                    }
+                    else
+                    {
+                        Blocks.push_back(Block);
+                    }
+                    Remaining -= Block.Size;
+                }
 
-            return true;
+                if (DataLength ? !Count : FPP_CLUSTER_LAST == Cluster)
+                {
+                    if (DataLength > ValidDataLength)
+                    {
+                        NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE Tail = {};
+                        Tail.Offset = UINT64_MAX;
+                        Tail.Size = DataLength - ValidDataLength;
+                        Blocks.push_back(Tail);
+                    }
+                    return S_OK;
+                }
+            }
+            Blocks.clear();
+            return S_OK;
         }
 
-        bool TryInitializeBootRegion(
-            _In_ std::uint32_t BootRegionSectorOffset)
+        HRESULT TryInitializeBootRegion(_In_ std::uint32_t BootSectorByteOffset)
         {
-            MO_UINT64 BootSectorByteOffset = 0;
-            if (!::MoMileFixedIntegerCheckedMultiplication64(
-                &BootSectorByteOffset,
-                MO_FALSE,
-                static_cast<MO_UINT64>(BootRegionSectorOffset),
-                sizeof(FPP_BOOT_SECTOR)))
-            {
-                return false;
-            }
-
             FPP_BOOT_SECTOR BootSector = {};
-            if (S_OK != this->ReadFileStream(
+            HRESULT hr = this->ReadFileStream(
                 BootSectorByteOffset,
                 &BootSector,
-                sizeof(FPP_BOOT_SECTOR)))
+                sizeof(BootSector));
+            if (S_OK != hr)
             {
-                return false;
+                return hr;
             }
 
             if (0 != std::memcmp(
@@ -676,21 +515,21 @@ namespace NanaZip::Codecs::Archive
                 FPP_FILESYSTEM_NAME,
                 FPP_FILESYSTEM_NAME_LENGTH))
             {
-                return false;
+                return S_FALSE;
             }
 
             for (std::size_t i = 0; i < sizeof(BootSector.MustBeZero); ++i)
             {
                 if (0 != BootSector.MustBeZero[i])
                 {
-                    return false;
+                    return S_FALSE;
                 }
             }
 
             if (FPP_BOOT_SIGNATURE !=
                 this->ReadUInt16(&BootSector.EndOfSectorSignature))
             {
-                return false;
+                return S_FALSE;
             }
 
             decltype(FPP_BOOT_SECTOR::FileSystemVersion) FileSystemVersion = {};
@@ -700,7 +539,7 @@ namespace NanaZip::Codecs::Archive
             std::uint8_t MajorRevision = FileSystemVersion.Version.Major;
             if (FPP_MAJOR_REVISION != MajorRevision || MinorRevision > 99)
             {
-                return false;
+                return S_FALSE;
             }
 
             std::uint8_t BytesPerSectorShift =
@@ -708,7 +547,7 @@ namespace NanaZip::Codecs::Archive
             if (BytesPerSectorShift < FPP_MIN_BYTES_PER_SECTOR_SHIFT ||
                 BytesPerSectorShift > FPP_MAX_BYTES_PER_SECTOR_SHIFT)
             {
-                return false;
+                return S_FALSE;
             }
 
             std::uint8_t SectorsPerClusterShift =
@@ -716,21 +555,18 @@ namespace NanaZip::Codecs::Archive
             if (SectorsPerClusterShift >
                 (FPP_MAX_CLUSTER_SHIFT - BytesPerSectorShift))
             {
-                return false;
+                return S_FALSE;
             }
 
             std::uint32_t SectorSize = 1U << BytesPerSectorShift;
             std::uint32_t ClusterSize =
                 1U << (BytesPerSectorShift + SectorsPerClusterShift);
 
-            MO_UINT64 ActualRegionByteOffset = 0;
-            if (!::MoMileFixedIntegerCheckedMultiplication64(
-                &ActualRegionByteOffset,
-                MO_FALSE,
-                static_cast<MO_UINT64>(BootRegionSectorOffset),
-                static_cast<MO_UINT64>(SectorSize)))
+            if (BootSectorByteOffset &&
+                BootSectorByteOffset != FPP_BACKUP_BOOT_SECTOR_OFFSET *
+                    SectorSize)
             {
-                return false;
+                return S_FALSE;
             }
 
             std::size_t ChecksummedBytes =
@@ -738,30 +574,18 @@ namespace NanaZip::Codecs::Archive
                 FPP_BOOT_CHECKSUM_SECTOR_INDEX;
             std::vector<std::uint8_t> BootRegionBuffer(
                 ChecksummedBytes + SectorSize);
-            if (S_OK != this->ReadFileStream(
-                ActualRegionByteOffset,
+            hr = this->ReadFileStream(
+                BootSectorByteOffset + sizeof(BootSector),
+                BootRegionBuffer.data() + sizeof(BootSector),
+                BootRegionBuffer.size() - sizeof(BootSector));
+            if (S_OK != hr)
+            {
+                return hr;
+            }
+            std::memcpy(
                 BootRegionBuffer.data(),
-                BootRegionBuffer.size()))
-            {
-                return false;
-            }
-
-            if (ActualRegionByteOffset != BootSectorByteOffset)
-            {
-                std::memcpy(
-                    &BootSector,
-                    BootRegionBuffer.data(),
-                    sizeof(FPP_BOOT_SECTOR));
-                if (0 != std::memcmp(
-                    BootSector.Oem,
-                    FPP_FILESYSTEM_NAME,
-                    FPP_FILESYSTEM_NAME_LENGTH) ||
-                    FPP_BOOT_SIGNATURE !=
-                        this->ReadUInt16(&BootSector.EndOfSectorSignature))
-                {
-                    return false;
-                }
-            }
+                &BootSector,
+                sizeof(BootSector));
 
             for (std::uint32_t Sector = 1; Sector <= 8; ++Sector)
             {
@@ -772,7 +596,7 @@ namespace NanaZip::Codecs::Archive
                     BootRegionBuffer.data() + SignatureOffset);
                 if (FPP_EXTENDED_BOOT_SIGNATURE != ExtendedSignature)
                 {
-                    return false;
+                    return S_FALSE;
                 }
             }
 
@@ -783,14 +607,14 @@ namespace NanaZip::Codecs::Archive
                 BootRegionBuffer.data() + ChecksummedBytes);
             if (CalculatedChecksum != StoredChecksum)
             {
-                return false;
+                return S_FALSE;
             }
 
             std::uint8_t NumberOfFats =
                 this->ReadUInt8(&BootSector.NumberOfFats);
             if (1 != NumberOfFats && 2 != NumberOfFats)
             {
-                return false;
+                return S_FALSE;
             }
 
             decltype(FPP_BOOT_SECTOR::ExtendedFlags) ExtendedFlags = {};
@@ -800,7 +624,7 @@ namespace NanaZip::Codecs::Archive
                 ExtendedFlags.Flags.UseSecondaryFat);
             if (0 != ActiveFatIndex && 2 != NumberOfFats)
             {
-                return false;
+                return S_FALSE;
             }
 
             std::uint32_t FatOffset =
@@ -821,83 +645,27 @@ namespace NanaZip::Codecs::Archive
                 0 == ClusterCount ||
                 ClusterCount > FPP_MAXIMUM_CLUSTER_COUNT)
             {
-                return false;
+                return S_FALSE;
             }
 
-            MO_UINT64 AllFatsSectors = 0;
-            MO_UINT64 FatRegionEndSector = 0;
-            if (!::MoMileFixedIntegerCheckedMultiplication64(
-                &AllFatsSectors,
-                MO_FALSE,
-                static_cast<MO_UINT64>(FatLength),
-                static_cast<MO_UINT64>(NumberOfFats)) ||
-                !::MoMileFixedIntegerCheckedAddition64(
-                    &FatRegionEndSector,
-                    MO_FALSE,
-                    static_cast<MO_UINT64>(FatOffset),
-                    AllFatsSectors) ||
-                FatRegionEndSector > ClusterHeapOffset)
-            {
-                return false;
-            }
-
-            std::uint64_t ActiveFatSectorOffset =
-                static_cast<std::uint64_t>(FatOffset) +
-                static_cast<std::uint64_t>(ActiveFatIndex) *
-                static_cast<std::uint64_t>(FatLength);
-            MO_UINT64 ActiveFatByteOffset = 0;
-            MO_UINT64 ActiveFatByteLength = 0;
-            MO_UINT64 RequiredFatEntries =
-                static_cast<MO_UINT64>(ClusterCount) +
+            // The sector and cluster counts are 32-bit. Their byte sizes
+            // are bounded by the sector and cluster shifts checked above.
+            std::uint64_t FatSectors = FatLength;
+            std::uint64_t RequiredEntries =
+                static_cast<std::uint64_t>(ClusterCount) +
                 FPP_FIRST_DATA_CLUSTER;
-            MO_UINT64 RequiredFatBytes = 0;
-            if (!::MoMileFixedIntegerCheckedMultiplication64(
-                &ActiveFatByteOffset,
-                MO_FALSE,
-                ActiveFatSectorOffset,
-                static_cast<MO_UINT64>(SectorSize)) ||
-                !::MoMileFixedIntegerCheckedMultiplication64(
-                    &ActiveFatByteLength,
-                    MO_FALSE,
-                    static_cast<MO_UINT64>(FatLength),
-                    static_cast<MO_UINT64>(SectorSize)) ||
-                !::MoMileFixedIntegerCheckedMultiplication64(
-                    &RequiredFatBytes,
-                    MO_FALSE,
-                    RequiredFatEntries,
-                    sizeof(std::uint32_t)) ||
-                RequiredFatBytes > ActiveFatByteLength)
+            std::uint64_t FatBytes = FatSectors * SectorSize;
+            std::uint64_t ClusterHeapByteOffset =
+                static_cast<std::uint64_t>(ClusterHeapOffset) * SectorSize;
+            if (FatOffset + FatSectors * NumberOfFats > ClusterHeapOffset ||
+                RequiredEntries * sizeof(std::uint32_t) > FatBytes ||
+                ClusterHeapByteOffset >= this->m_StreamSize)
             {
-                return false;
+                return S_FALSE;
             }
 
-            MO_UINT64 ClusterHeapByteOffset = 0;
-            MO_UINT64 ClusterHeapByteSize = 0;
-            MO_UINT64 MinimumDataEnd = 0;
-            if (!::MoMileFixedIntegerCheckedMultiplication64(
-                &ClusterHeapByteOffset,
-                MO_FALSE,
-                static_cast<MO_UINT64>(ClusterHeapOffset),
-                static_cast<MO_UINT64>(SectorSize)) ||
-                !::MoMileFixedIntegerCheckedMultiplication64(
-                    &ClusterHeapByteSize,
-                    MO_FALSE,
-                    static_cast<MO_UINT64>(ClusterCount),
-                    static_cast<MO_UINT64>(ClusterSize)) ||
-                !::MoMileFixedIntegerCheckedAddition64(
-                    &MinimumDataEnd,
-                    MO_FALSE,
-                    ClusterHeapByteOffset,
-                    ClusterHeapByteSize))
-            {
-                return false;
-            }
-
-            if (ClusterHeapByteOffset >= this->m_StreamSize)
-            {
-                return false;
-            }
-
+            std::uint64_t MinimumDataEnd = ClusterHeapByteOffset +
+                static_cast<std::uint64_t>(ClusterCount) * ClusterSize;
             std::uint64_t PhysicalSize = MinimumDataEnd;
             MO_UINT64 DeclaredVolumeBytes = 0;
             if (0 != VolumeLength &&
@@ -920,180 +688,120 @@ namespace NanaZip::Codecs::Archive
             this->m_MajorRevision = MajorRevision;
             this->m_MinorRevision = MinorRevision;
             this->m_ActiveFatIndex = ActiveFatIndex;
-            this->m_ActiveFatByteOffset = ActiveFatByteOffset;
-            this->m_ActiveFatByteLength = ActiveFatByteLength;
+            this->m_ActiveFatByteOffset =
+                (FatOffset + ActiveFatIndex * FatSectors) * SectorSize;
             this->m_ClusterHeapByteOffset = ClusterHeapByteOffset;
-            this->m_HeadersSize = ClusterHeapByteOffset;
             this->m_PhysicalSize = PhysicalSize;
 
-            return this->IsValidClusterIndex(this->m_FirstClusterOfRoot);
+            return this->IsValidClusterIndex(FirstClusterOfRoot)
+                ? S_OK : S_FALSE;
         }
 
-        bool ComputeFreeSpaceFromBitmap(
+        HRESULT ComputeFreeSpaceFromBitmap(
             _In_ const FPP_BITMAP_RECORD& BitmapRecord)
         {
             std::uint32_t StartingCluster =
                 this->ReadUInt32(&BitmapRecord.StartingCluster);
             std::int64_t SignedBitmapSize =
                 this->ReadInt64(&BitmapRecord.Size);
-            if (SignedBitmapSize <= 0)
+            if (SignedBitmapSize < (this->m_ClusterCount + 7LL) / 8)
             {
-                return false;
+                return S_FALSE;
             }
 
-            std::uint64_t BitmapSize =
-                static_cast<std::uint64_t>(SignedBitmapSize);
-            std::uint64_t RequiredBitmapBytes =
-                (static_cast<std::uint64_t>(this->m_ClusterCount) + 7ULL) /
-                8ULL;
-            if (BitmapSize < RequiredBitmapBytes)
-            {
-                return false;
-            }
-
-            std::vector<std::uint32_t> BitmapClusters;
-            if (!this->BuildClusterList(
+            std::vector<NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE> Blocks;
+            HRESULT hr = this->BuildBlockList(
                 StartingCluster,
                 false,
-                true,
-                BitmapSize,
-                BitmapClusters))
+                SignedBitmapSize,
+                SignedBitmapSize,
+                Blocks);
+            if (S_OK != hr)
             {
-                return false;
+                return hr;
             }
 
-            std::vector<std::uint8_t> ClusterBuffer(this->m_ClusterSize);
-            std::uint32_t RemainingClustersToCheck = this->m_ClusterCount;
+            BYTE Buffer[64 * 1024];
+            std::uint32_t Remaining = this->m_ClusterCount;
             std::uint64_t FreeClusters = 0;
-
-            for (std::uint32_t ClusterIndex : BitmapClusters)
+            for (auto const& Block : Blocks)
             {
-                if (0 == RemainingClustersToCheck)
+                std::uint64_t Position = 0;
+                while (Position < Block.Size && Remaining)
                 {
-                    break;
-                }
-
-                MO_UINT64 ClusterOffset = 0;
-                if (!this->GetClusterByteOffset(ClusterIndex, &ClusterOffset))
-                {
-                    return false;
-                }
-                if (S_OK != this->ReadFileStream(
-                    ClusterOffset,
-                    ClusterBuffer.data(),
-                    ClusterBuffer.size()))
-                {
-                    return false;
-                }
-
-                for (std::size_t i = 0;
-                    i < ClusterBuffer.size() && RemainingClustersToCheck > 0;
-                    ++i)
-                {
-                    std::uint8_t BitsInThisByte =
-                        RemainingClustersToCheck >= 8U
-                        ? 8U
-                        : static_cast<std::uint8_t>(RemainingClustersToCheck);
-                    FreeClusters += ::CountZeroBitsInByte(
-                        ClusterBuffer[i],
-                        BitsInThisByte);
-                    RemainingClustersToCheck -= BitsInThisByte;
+                    std::size_t Size = static_cast<std::size_t>(MO_MIN(
+                        Block.Size - Position,
+                        sizeof(Buffer)));
+                    hr = this->ReadFileStream(
+                        Block.Offset + Position,
+                        Buffer,
+                        Size);
+                    if (S_OK != hr)
+                    {
+                        return hr;
+                    }
+                    for (std::size_t i = 0; i < Size && Remaining; ++i)
+                    {
+                        std::uint8_t Bits = static_cast<std::uint8_t>(
+                            MO_MIN(Remaining, 8U));
+                        FreeClusters += ::CountZeroBitsInByte(Buffer[i], Bits);
+                        Remaining -= Bits;
+                    }
+                    Position += Size;
                 }
             }
-
-            if (0 != RemainingClustersToCheck)
-            {
-                return false;
-            }
-
-            MO_UINT64 CalculatedFreeSpace = 0;
-            if (!::MoMileFixedIntegerCheckedMultiplication64(
-                &CalculatedFreeSpace,
-                MO_FALSE,
-                FreeClusters,
-                static_cast<MO_UINT64>(this->m_ClusterSize)))
-            {
-                return false;
-            }
-
-            this->m_FreeSpace = CalculatedFreeSpace;
-            return true;
+            this->m_FreeSpace = FreeClusters * this->m_ClusterSize;
+            return Remaining ? S_FALSE : S_OK;
         }
 
-        bool EnumerateDirectory(
+        HRESULT EnumerateDirectory(
             _In_ std::uint32_t FirstCluster,
             _In_ bool NoFatChain,
-            _In_ bool HasKnownLength,
             _In_ std::uint64_t DataLength,
             _In_ bool IsRootDirectory,
             _In_ std::wstring const& ParentPath,
             _Inout_ std::set<std::uint32_t>& VisitedDirectories,
             _In_opt_ IArchiveOpenCallback* OpenCallback)
         {
-            if (HasKnownLength && DataLength > FPP_MAX_DIRECTORY_SIZE)
+            if (DataLength > FPP_MAX_DIRECTORY_SIZE)
             {
-                return false;
+                return S_FALSE;
             }
-
-            std::vector<std::uint32_t> DirectoryClusters;
-            if (!this->BuildClusterList(
+            std::vector<NANAZIP_CODECS_ARCHIVE_BLOCK_RANGE> Blocks;
+            HRESULT Status = this->BuildBlockList(
                 FirstCluster,
                 NoFatChain,
-                HasKnownLength,
                 DataLength,
-                DirectoryClusters))
+                DataLength,
+                Blocks);
+            if (S_OK != Status || Blocks.empty())
             {
-                return false;
+                return S_OK == Status ? S_FALSE : Status;
             }
 
-            MO_UINT64 TotalClusterBytes = 0;
-            if (!::MoMileFixedIntegerCheckedMultiplication64(
-                &TotalClusterBytes,
-                MO_FALSE,
-                static_cast<MO_UINT64>(DirectoryClusters.size()),
-                static_cast<MO_UINT64>(this->m_ClusterSize)) ||
-                TotalClusterBytes > FPP_MAX_DIRECTORY_SIZE)
+            std::size_t TotalEntries = 0;
+            for (auto const& Block : Blocks)
             {
-                return false;
+                TotalEntries += Block.Size / sizeof(FPP_DIRENT);
             }
-
-            std::uint64_t EffectiveBytes = HasKnownLength
-                ? (std::min)(
-                    DataLength,
-                    static_cast<std::uint64_t>(TotalClusterBytes))
-                : static_cast<std::uint64_t>(TotalClusterBytes);
-            std::size_t TotalEntries = static_cast<std::size_t>(
-                EffectiveBytes / sizeof(FPP_DIRENT));
-
             std::vector<FPP_DIRENT> Entries(TotalEntries);
             std::size_t EntriesRead = 0;
-            std::size_t EntriesPerCluster =
-                this->m_ClusterSize / sizeof(FPP_DIRENT);
-
-            for (std::uint32_t ClusterIndex : DirectoryClusters)
+            for (auto const& Block : Blocks)
             {
-                if (EntriesRead >= TotalEntries)
+                std::size_t Count = Block.Size / sizeof(FPP_DIRENT);
+                if (!Count)
                 {
-                    break;
+                    continue;
                 }
-
-                MO_UINT64 ClusterOffset = 0;
-                if (!this->GetClusterByteOffset(ClusterIndex, &ClusterOffset))
-                {
-                    return false;
-                }
-
-                std::size_t CountThisCluster = (std::min)(
-                    EntriesPerCluster,
-                    TotalEntries - EntriesRead);
-                if (S_OK != this->ReadFileStream(
-                    ClusterOffset,
+                Status = this->ReadFileStream(
+                    Block.Offset,
                     &Entries[EntriesRead],
-                    CountThisCluster * sizeof(FPP_DIRENT)))
+                    Count * sizeof(FPP_DIRENT));
+                if (S_OK != Status)
                 {
-                    return false;
+                    return Status;
                 }
-                EntriesRead += CountThisCluster;
+                EntriesRead += Count;
             }
 
             bool BitmapLoaded = false;
@@ -1112,7 +820,7 @@ namespace NanaZip::Codecs::Archive
 
                 if (FPP_TYPE_CODE::Invalid == EntryType)
                 {
-                    return false;
+                    return S_FALSE;
                 }
 
                 if (!Header.Record.Flags.InUse)
@@ -1129,7 +837,7 @@ namespace NanaZip::Codecs::Archive
                         this->ReadUInt8(&LabelRecord.CharCount);
                     if (CharCount > FPP_MAX_VOLUME_LABEL_LENGTH)
                     {
-                        return false;
+                        return S_FALSE;
                     }
                     this->m_VolumeName.clear();
                     this->m_VolumeName.reserve(CharCount);
@@ -1158,9 +866,10 @@ namespace NanaZip::Codecs::Archive
                         BitmapFlags & FPP_BITMAP_FLAG_SECOND_BITMAP);
                     if (BitmapId == this->m_ActiveFatIndex && !BitmapLoaded)
                     {
-                        if (!this->ComputeFreeSpaceFromBitmap(BitmapRecord))
+                        Status = this->ComputeFreeSpaceFromBitmap(BitmapRecord);
+                        if (S_OK != Status)
                         {
-                            return false;
+                            return Status;
                         }
                         BitmapLoaded = true;
                     }
@@ -1182,7 +891,7 @@ namespace NanaZip::Codecs::Archive
                     if (SecondaryCount < 2 ||
                         (Index + SecondaryCount) >= TotalEntries)
                     {
-                        return false;
+                        return S_FALSE;
                     }
 
                     std::uint16_t StoredSetChecksum =
@@ -1194,7 +903,7 @@ namespace NanaZip::Codecs::Archive
                             SecondaryCount);
                     if (StoredSetChecksum != CalculatedSetChecksum)
                     {
-                        return false;
+                        return S_FALSE;
                     }
 
                     const FPP_DIRENT& SecondEntry = Entries[Index + 1];
@@ -1214,7 +923,7 @@ namespace NanaZip::Codecs::Archive
                         this->ReadUInt8(&StreamRecord.CharCount);
                     if (0 == NameLength)
                     {
-                        return false;
+                        return S_FALSE;
                     }
 
                     std::size_t NameEntryCount =
@@ -1223,7 +932,7 @@ namespace NanaZip::Codecs::Archive
                         FPP_FILE_NAME_CHARS_PER_ENTRY;
                     if ((1U + NameEntryCount) > SecondaryCount)
                     {
-                        return false;
+                        return S_FALSE;
                     }
 
                     std::int64_t SignedValidLength =
@@ -1234,7 +943,7 @@ namespace NanaZip::Codecs::Archive
                         SignedFileSize < 0 ||
                         SignedValidLength > SignedFileSize)
                     {
-                        return false;
+                        return S_FALSE;
                     }
 
                     std::uint32_t StreamFirstCluster =
@@ -1247,15 +956,15 @@ namespace NanaZip::Codecs::Archive
                         0 != (AllocationFlags &
                             FPP_ALLOCATION_FLAG_NO_FAT_CHAIN);
 
-                    if (0 == FileSize && 0 != StreamFirstCluster)
+                    if (!FileSize && StreamFirstCluster)
                     {
-                        return false;
+                        return S_FALSE;
                     }
                     if (StreamNoFatChain &&
-                        (0 == FileSize ||
+                        (!FileSize ||
                             !this->IsValidClusterIndex(StreamFirstCluster)))
                     {
-                        return false;
+                        return S_FALSE;
                     }
 
                     std::wstring FileName;
@@ -1300,7 +1009,7 @@ namespace NanaZip::Codecs::Archive
                         L"." == FileName ||
                         L".." == FileName)
                     {
-                        return false;
+                        return S_FALSE;
                     }
 
                     bool HasUnrecognizedCriticalSecondary = false;
@@ -1315,7 +1024,7 @@ namespace NanaZip::Codecs::Archive
                         if (!ExtraHeader.Record.Flags.InUse ||
                             !ExtraHeader.Record.Flags.Secondary)
                         {
-                            return false;
+                            return S_FALSE;
                         }
                         if (!ExtraHeader.Record.Flags.Benign)
                         {
@@ -1334,24 +1043,14 @@ namespace NanaZip::Codecs::Archive
                     bool IsDirectory =
                         0 != (Attributes & FAT_DIRENT_ATTR_DIRECTORY);
 
-                    MO_UINT64 PackSize = 0;
-                    if (!IsDirectory &&
-                        !this->GetClusterAlignedSize(FileSize, &PackSize))
-                    {
-                        return false;
-                    }
-
                     ExFatItem Item;
                     Item.Path = ParentPath.empty()
                         ? FileName
                         : (ParentPath + L"\\" + FileName);
                     Item.IsDirectory = IsDirectory;
-                    Item.NoFatChain = StreamNoFatChain;
                     Item.Attributes = Attributes;
-                    Item.FirstCluster = StreamFirstCluster;
                     Item.FileSize = IsDirectory ? 0 : FileSize;
-                    Item.ValidDataLength = IsDirectory ? 0 : ValidDataLength;
-                    Item.PackSize = PackSize;
+                    Item.PackSize = this->GetClusterAlignedSize(Item.FileSize);
                     Item.HasCreationTime = this->ConvertTimestamp(
                         FileRecord.CreationTime,
                         FileRecord.CreationTimeMsec,
@@ -1370,18 +1069,34 @@ namespace NanaZip::Codecs::Archive
 
                     if (this->m_Items.size() >= MO_UINT32_MAX)
                     {
-                        return false;
+                        return S_FALSE;
                     }
                     this->m_Items.push_back(Item);
+                    if (!IsDirectory && FileSize)
+                    {
+                        ExFatItem& File = this->m_Items.back();
+                        HRESULT hr = this->BuildBlockList(
+                            StreamFirstCluster,
+                            StreamNoFatChain,
+                            FileSize,
+                            ValidDataLength,
+                            File.Blocks);
+                        if (S_OK != hr)
+                        {
+                            return hr;
+                        }
+                        File.HasDataError = File.Blocks.empty();
+                    }
 
-                    if (OpenCallback && 0 == (this->m_Items.size() & 0xFFU))
+                    if (OpenCallback && !(this->m_Items.size() & 0xFFU))
                     {
                         UINT64 Files = this->m_Items.size();
-                        if (FAILED(OpenCallback->SetCompleted(
+                        HRESULT hr = OpenCallback->SetCompleted(
                             &Files,
-                            nullptr)))
+                            nullptr);
+                        if (S_OK != hr)
                         {
-                            return false;
+                            return hr;
                         }
                     }
 
@@ -1391,20 +1106,20 @@ namespace NanaZip::Codecs::Archive
                             !VisitedDirectories.insert(
                                 StreamFirstCluster).second)
                         {
-                            return false;
+                            return S_FALSE;
                         }
 
-                        if (!this->EnumerateDirectory(
+                        HRESULT hr = this->EnumerateDirectory(
                             StreamFirstCluster,
                             StreamNoFatChain,
-                            0 != FileSize,
                             FileSize,
                             false,
                             Item.Path,
                             VisitedDirectories,
-                            OpenCallback))
+                            OpenCallback);
+                        if (S_OK != hr)
                         {
-                            return false;
+                            return hr;
                         }
                     }
 
@@ -1422,55 +1137,28 @@ namespace NanaZip::Codecs::Archive
                             .SecondaryEntries);
                     if ((Index + SecondaryCount) >= TotalEntries)
                     {
-                        return false;
+                        return S_FALSE;
                     }
                     Index += SecondaryCount;
                     continue;
                 }
 
                 // Unrecognized critical primary or stray secondary entry.
-                return false;
+                return S_FALSE;
             }
 
-            return true;
-        }
-
-        static bool WriteOutputStream(
-            _In_opt_ ISequentialOutStream* OutputStream,
-            _In_ const std::uint8_t* Data,
-            _In_ std::size_t Size)
-        {
-            if (!OutputStream)
-            {
-                return true;
-            }
-
-            std::size_t WrittenTotal = 0;
-            while (WrittenTotal < Size)
-            {
-                UINT32 Chunk = static_cast<UINT32>(
-                    (std::min)(
-                        Size - WrittenTotal,
-                        static_cast<std::size_t>(1U << 30)));
-                UINT32 Processed = 0;
-                if (FAILED(OutputStream->Write(
-                    Data + WrittenTotal,
-                    Chunk,
-                    &Processed)) ||
-                    0 == Processed)
-                {
-                    return false;
-                }
-                WrittenTotal += Processed;
-            }
-
-            return true;
+            return S_OK;
         }
 
     public:
 
         ExFat()
         {
+        }
+
+        virtual ~ExFat()
+        {
+            this->Close();
         }
 
         HRESULT STDMETHODCALLTYPE Open(
@@ -1497,59 +1185,65 @@ namespace NanaZip::Codecs::Archive
                     this->m_FileStream->AddRef();
 
                     UINT64 StreamSize = 0;
-                    if (FAILED(this->m_FileStream->Seek(
-                        0,
-                        STREAM_SEEK_END,
-                        &StreamSize)))
+                    hr = Stream->Seek(0, STREAM_SEEK_END, &StreamSize);
+                    if (S_OK != hr)
                     {
                         break;
                     }
                     this->m_StreamSize = StreamSize;
 
-                    if (this->m_StreamSize <
-                        (FPP_MINIMUM_FAT_OFFSET * sizeof(FPP_BOOT_SECTOR)))
+                    hr = S_FALSE;
+                    if (StreamSize < FPP_MINIMUM_FAT_OFFSET *
+                        sizeof(FPP_BOOT_SECTOR))
                     {
                         break;
                     }
-
-                    if (!this->TryInitializeBootRegion(
-                        FPP_MAIN_BOOT_SECTOR_OFFSET) &&
-                        !this->TryInitializeBootRegion(
-                            FPP_BACKUP_BOOT_SECTOR_OFFSET))
+                    hr = this->TryInitializeBootRegion(
+                        FPP_MAIN_BOOT_SECTOR_OFFSET);
+                    for (unsigned Shift = FPP_MIN_BYTES_PER_SECTOR_SHIFT;
+                        S_OK != hr && Shift <= FPP_MAX_BYTES_PER_SECTOR_SHIFT;
+                        ++Shift)
+                    {
+                        if (E_ABORT == hr || E_OUTOFMEMORY == hr)
+                        {
+                            break;
+                        }
+                        hr = this->TryInitializeBootRegion(
+                            FPP_BACKUP_BOOT_SECTOR_OFFSET << Shift);
+                    }
+                    if (S_OK != hr)
                     {
                         break;
                     }
+                    this->m_CachedFatSector.resize(this->m_SectorSize);
 
                     if (OpenCallback)
                     {
                         UINT64 TotalBytes = this->m_PhysicalSize;
-                        OpenCallback->SetTotal(nullptr, &TotalBytes);
+                        hr = OpenCallback->SetTotal(nullptr, &TotalBytes);
+                        if (S_OK != hr)
+                        {
+                            break;
+                        }
                     }
 
                     std::set<std::uint32_t> VisitedDirectories;
                     VisitedDirectories.insert(this->m_FirstClusterOfRoot);
 
-                    if (!this->EnumerateDirectory(
+                    hr = this->EnumerateDirectory(
                         this->m_FirstClusterOfRoot,
-                        false,
                         false,
                         0,
                         true,
                         L"",
                         VisitedDirectories,
-                        OpenCallback))
-                    {
-                        break;
-                    }
-
-                    if (OpenCallback)
+                        OpenCallback);
+                    if (S_OK == hr && OpenCallback)
                     {
                         UINT64 TotalFiles = this->m_Items.size();
                         UINT64 TotalBytes = this->m_PhysicalSize;
-                        OpenCallback->SetTotal(&TotalFiles, &TotalBytes);
+                        hr = OpenCallback->SetTotal(&TotalFiles, &TotalBytes);
                     }
-
-                    hr = S_OK;
 
                 } while (false);
             }
@@ -1587,10 +1281,8 @@ namespace NanaZip::Codecs::Archive
             this->m_ClusterSize = 0;
             this->m_SectorSize = 0;
             this->m_ClusterHeapByteOffset = 0;
-            this->m_ActiveFatByteLength = 0;
             this->m_ActiveFatByteOffset = 0;
             this->m_FreeSpace = 0;
-            this->m_HeadersSize = 0;
             this->m_PhysicalSize = 0;
             this->m_StreamSize = 0;
             if (this->m_FileStream)
@@ -1738,263 +1430,112 @@ namespace NanaZip::Codecs::Archive
             {
                 NumItems = static_cast<UINT32>(this->m_Items.size());
             }
-            else if (0 != NumItems && !Indices)
+            else if (NumItems && !Indices)
             {
                 return E_INVALIDARG;
             }
 
-            MO_UINT64 TotalSize = 0;
+            UINT64 TotalSize = 0;
             for (UINT32 i = 0; i < NumItems; ++i)
             {
                 UINT32 ActualIndex = AllFilesMode ? i : Indices[i];
-                if (!(ActualIndex < this->m_Items.size()))
+                if (ActualIndex >= this->m_Items.size())
                 {
                     return E_INVALIDARG;
                 }
-                ExFatItem const& Information = this->m_Items[ActualIndex];
-                if (!Information.IsDirectory)
-                {
-                    if (!::MoMileFixedIntegerCheckedAddition64(
-                        &TotalSize,
-                        MO_FALSE,
-                        TotalSize,
-                        Information.FileSize))
-                    {
-                        TotalSize = MO_UINT64_MAX;
-                    }
-                }
+                ExFatItem const& Item = this->m_Items[ActualIndex];
+                TotalSize += MO_MIN(Item.FileSize, UINT64_MAX - TotalSize);
             }
 
             HRESULT hr = ExtractCallback->SetTotal(TotalSize);
-            if (FAILED(hr))
+            if (S_OK != hr)
             {
                 return hr;
-            }
-
-            std::vector<std::uint8_t> Buffer;
-            try
-            {
-                Buffer.resize(g_ExtractBufferSize);
-            }
-            catch (const std::bad_alloc&)
-            {
-                return E_OUTOFMEMORY;
             }
 
             INT32 AskMode = TestMode
                 ? SevenZipExtractAskModeTest
                 : SevenZipExtractAskModeExtract;
 
-            UINT64 Completed = 0;
+            UINT64 TotalCompleted = 0;
 
             for (UINT32 i = 0; i < NumItems; ++i)
             {
-                hr = ExtractCallback->SetCompleted(&Completed);
-                if (FAILED(hr))
+                UINT32 ActualIndex = AllFilesMode ? i : Indices[i];
+                ExFatItem const& Item = this->m_Items[ActualIndex];
+
+                hr = ExtractCallback->SetCompleted(&TotalCompleted);
+                if (S_OK != hr)
                 {
                     return hr;
                 }
-
-                UINT32 ActualIndex = AllFilesMode ? i : Indices[i];
-                ExFatItem const& Information = this->m_Items[ActualIndex];
 
                 ISequentialOutStream* OutputStream = nullptr;
                 hr = ExtractCallback->GetStream(
                     ActualIndex,
                     &OutputStream,
                     AskMode);
-                if (FAILED(hr))
+                if (S_OK == hr)
                 {
-                    if (OutputStream)
+                    if (!OutputStream && !TestMode && !Item.IsDirectory)
                     {
-                        OutputStream->Release();
+                        TotalCompleted += MO_MIN(
+                            Item.FileSize,
+                            UINT64_MAX - TotalCompleted);
+                        continue;
                     }
-                    return hr;
-                }
-
-                if (Information.IsDirectory)
-                {
-                    if (OutputStream)
+                    if (!Item.HasDataError &&
+                        Item.FileSize > UINT64_MAX - TotalCompleted)
                     {
-                        OutputStream->Release();
-                        OutputStream = nullptr;
+                        hr = E_INVALIDARG;
                     }
-                    hr = ExtractCallback->PrepareOperation(AskMode);
-                    if (FAILED(hr))
+                    else
                     {
-                        return hr;
-                    }
-                    hr = ExtractCallback->SetOperationResult(
-                        SevenZipExtractOperationResultSuccess);
-                    if (FAILED(hr))
-                    {
-                        return hr;
-                    }
-                    continue;
-                }
-
-                if (!TestMode && !OutputStream)
-                {
-                    MO_UINT64 NextCompleted = Completed;
-                    if (!::MoMileFixedIntegerCheckedAddition64(
-                        &NextCompleted,
-                        MO_FALSE,
-                        NextCompleted,
-                        Information.FileSize))
-                    {
-                        NextCompleted = MO_UINT64_MAX;
-                    }
-                    Completed = NextCompleted;
-                    continue;
-                }
-
-                hr = ExtractCallback->PrepareOperation(AskMode);
-                if (FAILED(hr))
-                {
-                    if (OutputStream)
-                    {
-                        OutputStream->Release();
-                    }
-                    return hr;
-                }
-
-                SEVENZIP_EXTRACT_OPERATION_RESULT OperationResult =
-                    SevenZipExtractOperationResultDataError;
-
-                std::vector<std::uint32_t> FileClusters;
-                if (this->BuildClusterList(
-                    Information.FirstCluster,
-                    Information.NoFatChain,
-                    true,
-                    Information.FileSize,
-                    FileClusters))
-                {
-                    bool StreamOk = true;
-                    std::uint64_t RemainingValid = Information.ValidDataLength;
-
-                    for (std::uint32_t ClusterIndex : FileClusters)
-                    {
-                        if (0 == RemainingValid)
-                        {
-                            break;
-                        }
-
-                        MO_UINT64 ClusterOffset = 0;
-                        if (!this->GetClusterByteOffset(
-                            ClusterIndex,
-                            &ClusterOffset))
-                        {
-                            StreamOk = false;
-                            break;
-                        }
-
-                        std::uint64_t BytesInCluster = (std::min)(
-                            RemainingValid,
-                            static_cast<std::uint64_t>(this->m_ClusterSize));
-                        std::uint64_t ClusterDone = 0;
-
-                        while (ClusterDone < BytesInCluster)
-                        {
-                            std::size_t Chunk = static_cast<std::size_t>(
-                                (std::min)(
-                                    BytesInCluster - ClusterDone,
-                                    static_cast<std::uint64_t>(Buffer.size())));
-                            if (S_OK != this->ReadFileStream(
-                                ClusterOffset + ClusterDone,
-                                Buffer.data(),
-                                Chunk))
-                            {
-                                StreamOk = false;
-                                break;
-                            }
-
-                            if (!WriteOutputStream(
-                                OutputStream,
-                                Buffer.data(),
-                                Chunk))
-                            {
-                                StreamOk = false;
-                                break;
-                            }
-
-                            ClusterDone += Chunk;
-                            Completed += Chunk;
-                            hr = ExtractCallback->SetCompleted(&Completed);
-                            if (FAILED(hr))
-                            {
-                                if (OutputStream)
-                                {
-                                    OutputStream->Release();
-                                }
-                                return hr;
-                            }
-                        }
-
-                        if (!StreamOk)
-                        {
-                            break;
-                        }
-
-                        RemainingValid -= BytesInCluster;
-                    }
-
-                    if (StreamOk &&
-                        Information.ValidDataLength < Information.FileSize)
-                    {
-                        std::uint64_t ZeroTailRemaining =
-                            Information.FileSize - Information.ValidDataLength;
-                        std::memset(Buffer.data(), 0, Buffer.size());
-
-                        while (ZeroTailRemaining > 0)
-                        {
-                            std::size_t Chunk = static_cast<std::size_t>(
-                                (std::min)(
-                                    ZeroTailRemaining,
-                                    static_cast<std::uint64_t>(Buffer.size())));
-                            if (!WriteOutputStream(
-                                OutputStream,
-                                Buffer.data(),
-                                Chunk))
-                            {
-                                StreamOk = false;
-                                break;
-                            }
-
-                            ZeroTailRemaining -= Chunk;
-                            Completed += Chunk;
-                            hr = ExtractCallback->SetCompleted(&Completed);
-                            if (FAILED(hr))
-                            {
-                                if (OutputStream)
-                                {
-                                    OutputStream->Release();
-                                }
-                                return hr;
-                            }
-                        }
-                    }
-
-                    if (StreamOk)
-                    {
-                        OperationResult =
-                            SevenZipExtractOperationResultSuccess;
+                        hr = ExtractCallback->PrepareOperation(AskMode);
                     }
                 }
 
+                INT32 Result = Item.HasDataError
+                    ? SevenZipExtractOperationResultDataError
+                    : SevenZipExtractOperationResultSuccess;
+                if (S_OK == hr && !Item.IsDirectory && !Item.HasDataError)
+                {
+                    UINT64 NumberOfBytesWritten = 0;
+                    hr = ::NanaZipCodecsExtractArchiveFileItem(
+                        this->m_FileStream,
+                        Item.Blocks.data(),
+                        Item.Blocks.size(),
+                        TestMode ? nullptr : OutputStream,
+                        ExtractCallback,
+                        TotalCompleted,
+                        &NumberOfBytesWritten,
+                        &Result);
+                    TotalCompleted += NumberOfBytesWritten;
+                    if (FAILED(hr) &&
+                        SevenZipExtractOperationResultUnavailable == Result &&
+                        E_ABORT != hr &&
+                        E_OUTOFMEMORY != hr)
+                    {
+                        hr = S_OK;
+                    }
+                }
                 if (OutputStream)
                 {
                     OutputStream->Release();
-                    OutputStream = nullptr;
+                }
+                if (S_OK != hr)
+                {
+                    return hr;
                 }
 
-                hr = ExtractCallback->SetOperationResult(OperationResult);
-                if (FAILED(hr))
+                hr = ExtractCallback->SetOperationResult(Result);
+                if (S_OK != hr)
                 {
                     return hr;
                 }
             }
 
-            return ExtractCallback->SetCompleted(&Completed);
+            return S_OK;
         }
 
         HRESULT STDMETHODCALLTYPE GetArchiveProperty(
@@ -2057,7 +1598,7 @@ namespace NanaZip::Codecs::Archive
             }
             case SevenZipArchiveHeadersSize:
             {
-                Value->uhVal.QuadPart = this->m_HeadersSize;
+                Value->uhVal.QuadPart = this->m_ClusterHeapByteOffset;
                 Value->vt = VT_UI8;
                 break;
             }
