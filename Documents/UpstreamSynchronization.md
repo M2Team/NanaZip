@@ -64,10 +64,6 @@
 
 - NanaZip.ZS.Codecs: 2.6.0
 
-## LittleFS
-
-- NanaZip.Codecs: 2.10.2 with actually has not been integrated yet.
-
 ## Lizard
 
 - NanaZip.ZS.Codecs: v2.2 with current used 7-Zip ZS modifications.
@@ -86,11 +82,11 @@
 
 ## xxHash
 
-- NanaZip.Codecs: 0.8.4
+- NanaZip.Codecs: v0.8.4
 
 ## Zstandard
 
-- NanaZip.Codecs: 1.5.7
+- NanaZip.Codecs: v1.6.0
 
 ## ZSTDMT
 
