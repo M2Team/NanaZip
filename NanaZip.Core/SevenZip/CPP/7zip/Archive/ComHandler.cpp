@@ -17,6 +17,9 @@
 #include "../Compress/CopyCoder.h"
 
 #include "Common/ItemNameUtils.h"
+// **************** NanaZip Modification Start ****************
+#include "ComMsiFiles.h"
+// **************** NanaZip Modification End ****************
 
 #define Get16(p) GetUi16a(p)
 #define Get32(p) GetUi32a(p)
@@ -1152,6 +1155,61 @@ Z7_CLASS_IMP_CHandler_IInArchive_1(
 )
   CMyComPtr<IInStream> _stream;
   CDatabase _db;
+// **************** NanaZip Modification Start ****************
+    CObjectVector<CMsiFile> m_Files;
+
+    HRESULT GetRawStream(UInt32 index, ISequentialInStream **stream);
+
+    class CMsiStreamSource Z7_final : public IMsiStreamSource
+    {
+    private:
+
+        CHandler &m_Handler;
+
+    public:
+
+        CMsiStreamSource(
+            CHandler &Handler) :
+            m_Handler(Handler)
+        {
+        }
+
+        int FindRootStream(
+            const UString &Name) override
+        {
+            UString Current;
+            FOR_VECTOR(i, this->m_Handler._db.Refs)
+            {
+                const CRef &Ref = this->m_Handler._db.Refs[i];
+                const CItem &Item = this->m_Handler._db.Items[Ref.Did];
+                if (Ref.Parent != k_Ref_Parent_Root || Item.IsDir())
+                {
+                    continue;
+                }
+                MsiName_To_FileName(Item.Name, Current);
+                if (Current == Name)
+                {
+                    return static_cast<int>(i);
+                }
+            }
+            return -1;
+        }
+
+        UInt64 GetStreamSize(
+            UInt32 Reference) override
+        {
+            return this->m_Handler._db.Items[
+                this->m_Handler._db.Refs[Reference].Did].Size;
+        }
+
+        HRESULT OpenStream(
+            UInt32 Reference,
+            ISequentialInStream **Stream) override
+        {
+            return this->m_Handler.GetRawStream(Reference, Stream);
+        }
+    };
+// **************** NanaZip Modification End ****************
 };
 
 static const Byte kProps[] =
@@ -1185,7 +1243,10 @@ Z7_COM7F_IMF(CHandler::GetArchiveProperty(PROPID propID, PROPVARIANT *value))
     case kpidPhySize: prop = _db.PhySize; break;
     case kpidClusterSize: prop = (UInt32)1 << _db.SectorSizeBits; break;
     // case kpidSectorSize: prop = (UInt32)1 << _db.MiniSectorSizeBits; break;
-    case kpidMainSubfile: if (_db.MainSubfile >= 0) prop = (UInt32)_db.MainSubfile; break;
+    // **************** NanaZip Modification Start ****************
+    // case kpidMainSubfile: if (_db.MainSubfile >= 0) prop = (UInt32)_db.MainSubfile; break;
+    case kpidMainSubfile: if (_db.MainSubfile >= 0 && m_Files.IsEmpty()) prop = (UInt32)_db.MainSubfile; break;
+    // **************** NanaZip Modification End ****************
     // case kpidFreeSpace: prop = _db.FreeSize; break;
     case kpidIsNotArcType: if (_db.IsNotArcType()) prop = true; break;
     case kpidErrorFlags:
@@ -1219,6 +1280,21 @@ Z7_COM7F_IMF(CHandler::GetProperty(UInt32 index, PROPID propID, PROPVARIANT *val
 {
   COM_TRY_BEGIN
   NWindows::NCOM::CPropVariant prop;
+// **************** NanaZip Modification Start ****************
+  if (!m_Files.IsEmpty())
+  {
+    const CMsiFile &file = m_Files[index];
+    switch (propID)
+    {
+    case kpidPath: prop = file.Path; break;
+    case kpidIsDir: prop = false; break;
+    case kpidSize: prop = file.Size; break;
+    case kpidMTime: if (file.MTime.dwHighDateTime != 0) prop = file.MTime; break;
+    }
+    prop.Detach(value);
+    return S_OK;
+  }
+// **************** NanaZip Modification End ****************
   const CRef &ref = _db.Refs[index];
   const CItem &item = _db.Items[ref.Did];
     
@@ -1248,6 +1324,21 @@ Z7_COM7F_IMF(CHandler::Open(IInStream *inStream,
   {
     RINOK(_db.Open(inStream))
     _stream = inStream;
+    // **************** NanaZip Modification Start ****************
+    if (_db.Type == k_Type_Msi)
+    {
+        CMsiStreamSource Source(*this);
+        const HRESULT Result = LoadMsiFiles(Source, m_Files);
+        if (Result != S_OK)
+        {
+            m_Files.Clear();
+            if (Result != S_FALSE)
+            {
+                return Result;
+            }
+        }
+    }
+    // **************** NanaZip Modification End ****************
   }
   // catch(...) { return S_FALSE; }
   return S_OK;
@@ -1256,6 +1347,9 @@ Z7_COM7F_IMF(CHandler::Open(IInStream *inStream,
 
 Z7_COM7F_IMF(CHandler::Close())
 {
+// **************** NanaZip Modification Start ****************
+  m_Files.Clear();
+// **************** NanaZip Modification End ****************
   _db.Clear();
   _stream.Release();
   return S_OK;
@@ -1265,6 +1359,19 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
     Int32 testMode, IArchiveExtractCallback *extractCallback))
 {
   COM_TRY_BEGIN
+// **************** NanaZip Modification Start ****************
+  if (!m_Files.IsEmpty())
+  {
+    CMsiStreamSource Source(*this);
+    return ExtractMsiFiles(
+        Source,
+        m_Files,
+        indices,
+        numItems,
+        testMode,
+        extractCallback);
+  }
+// **************** NanaZip Modification End ****************
   const bool allFilesMode = (numItems == (UInt32)(Int32)-1);
   if (allFilesMode)
     numItems = _db.Refs.Size();
@@ -1347,11 +1454,26 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
 
 Z7_COM7F_IMF(CHandler::GetNumberOfItems(UInt32 *numItems))
 {
-  *numItems = _db.Refs.Size();
+// **************** NanaZip Modification Start ****************
+//   *numItems = _db.Refs.Size();
+  *numItems = m_Files.IsEmpty() ? _db.Refs.Size() : m_Files.Size();
+// **************** NanaZip Modification End ****************
   return S_OK;
 }
 
 Z7_COM7F_IMF(CHandler::GetStream(UInt32 index, ISequentialInStream **stream))
+// **************** NanaZip Modification Start ****************
+{
+  *stream = NULL;
+  if (!m_Files.IsEmpty())
+  {
+    return S_FALSE;
+  }
+  return GetRawStream(index, stream);
+}
+
+HRESULT CHandler::GetRawStream(UInt32 index, ISequentialInStream **stream)
+// **************** NanaZip Modification End ****************
 {
   COM_TRY_BEGIN
   *stream = NULL;
