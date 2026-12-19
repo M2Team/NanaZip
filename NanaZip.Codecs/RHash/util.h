@@ -8,9 +8,20 @@
 extern "C" {
 #endif
 
-/* compile-time assert */
-#define RHASH_ASSERT(condition) (void)sizeof(char[1 - 2 * !(condition)])
-#define RHASH_COUNTOF(array) (sizeof(array) /  sizeof(*array))
+/* Compile-time assertion: condition must be an integer constant expression */
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+# define RHASH_ASSERT(condition) \
+    ((void)sizeof(struct { _Static_assert((condition), #condition); int dummy; }))
+#else
+/* classic negative-array-size trick as fallback for
+ * C89/C99 and compilers without _Static_assert */
+# define RHASH_ASSERT(condition) \
+	((void)sizeof(char[1 - 2 * !(condition)]))
+#endif
+
+
+/* count elements of an array (array must be a real array, not a pointer) */
+#define RHASH_COUNTOF(array) (sizeof(array) / sizeof(*array))
 
 /* define atomic_compare_and_swap() */
 #if (defined(__GNUC__) && __GNUC__ >= 4 && (__GNUC__ > 4 || __GNUC_MINOR__ >= 1) \
@@ -22,7 +33,8 @@ extern "C" {
 #elif defined(_MSC_VER)
 # define WIN32_LEAN_AND_MEAN
 # include <windows.h>
-# define atomic_compare_and_swap(ptr, oldval, newval) InterlockedCompareExchange(ptr, newval, oldval)
+# define atomic_compare_and_swap(ptr, oldval, newval) \
+	InterlockedCompareExchange((LONG volatile*)(ptr), (LONG)(newval), (LONG)(oldval))
 #elif defined(__sun)
 # include <atomic.h>
 # define atomic_compare_and_swap(ptr, oldval, newval) atomic_cas_32(ptr, oldval, newval)

@@ -138,6 +138,21 @@ unsigned rhash_ctz64(uint64_t);
 unsigned rhash_popcount(unsigned); /* define as function */
 #endif
 
+/*
+ * lowest_set_bit(x) - isolate the least significant set bit of x.
+ * Argument must be an unsigned integer. It is evaluated twice,
+ * so do not pass expressions with side effects (e.g. x++, f()).
+ *
+ * Use (~x + 1) on MSVC to avoid warning C4146.
+ * ICC on Windows defines _MSC_VER but does not fold (~x + 1) into NEG+AND,
+ * so exclude it from the MSVC branch.
+ */
+#if defined(_MSC_VER) && !defined(__INTEL_COMPILER)
+# define lowest_set_bit(x) ((x) & (~(x) + 1))
+#else
+# define lowest_set_bit(x) ((x) & -(x))
+#endif
+
 void rhash_swap_copy_str_to_u32(void* to, int index, const void* from, size_t length);
 void rhash_swap_memset_to_u32(void* to, int index, int c, size_t length);
 void rhash_swap_copy_str_to_u64(void* to, int index, const void* from, size_t length);

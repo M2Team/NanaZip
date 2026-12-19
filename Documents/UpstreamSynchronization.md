@@ -78,7 +78,7 @@
 
 ## RHash
 
-- NanaZip.Codecs: Commit 0517ba2ed33de0afc2d999b3353287dce3b4611c after v1.4.6.
+- NanaZip.Codecs: v1.4.7
 
 ## xxHash
 
