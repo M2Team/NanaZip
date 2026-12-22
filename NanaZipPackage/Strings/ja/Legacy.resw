@@ -70,10 +70,10 @@
     <value>再開(&amp;C)</value>
   </data>
   <data name="Resource440" xml:space="preserve">
-    <value>すべて「はい」(&amp;A)</value>
+    <value>すべてはい(&amp;A)</value>
   </data>
   <data name="Resource441" xml:space="preserve">
-    <value>すべて「いいえ」(&amp;L)</value>
+    <value>すべていいえ(&amp;L)</value>
   </data>
   <data name="Resource442" xml:space="preserve">
     <value>停止</value>
@@ -535,22 +535,22 @@
     <value>言語</value>
   </data>
   <data name="Resource2102" xml:space="preserve">
-    <value>表示言語:</value>
+    <value>表示言語：</value>
   </data>
   <data name="Resource2103" xml:space="preserve">
     <value>外部ツール</value>
   </data>
   <data name="Resource2104" xml:space="preserve">
-    <value>編集(&amp;E):</value>
+    <value>編集(&amp;E)：</value>
   </data>
   <data name="Resource2105" xml:space="preserve">
-    <value>差分比較(&amp;D):</value>
+    <value>差分比較(&amp;D)：</value>
   </data>
   <data name="Resource2200" xml:space="preserve">
     <value>システム</value>
   </data>
   <data name="Resource2201" xml:space="preserve">
-    <value>NanaZipに関連付けるファイル:</value>
+    <value>NanaZipに関連付けるファイル：</value>
   </data>
   <data name="Resource2202" xml:space="preserve">
     <value>すべてのユーザー</value>
@@ -562,7 +562,7 @@
     <value>NanaZipをサブメニュー化</value>
   </data>
   <data name="Resource2303" xml:space="preserve">
-    <value>メニュー項目:</value>
+    <value>メニュー項目：</value>
   </data>
   <data name="Resource2304" xml:space="preserve">
     <value>コンテキストメニューにアイコンを表示</value>
@@ -589,16 +589,16 @@
     <value>ここに展開</value>
   </data>
   <data name="Resource2327" xml:space="preserve">
-    <value>{0} に展開</value>
+    <value>{0}に展開</value>
   </data>
   <data name="Resource2328" xml:space="preserve">
-    <value>{0} に圧縮</value>
+    <value>{0}に圧縮</value>
   </data>
   <data name="Resource2329" xml:space="preserve">
     <value>圧縮してメール送信...</value>
   </data>
   <data name="Resource2330" xml:space="preserve">
-    <value>{0} に圧縮してメール送信</value>
+    <value>{0}に圧縮してメール送信</value>
   </data>
   <data name="Resource2331" xml:space="preserve">
     <value>ここに展開（スマート）</value>
@@ -616,7 +616,7 @@
     <value>現在のフォルダー(&amp;C)</value>
   </data>
   <data name="Resource2404" xml:space="preserve">
-    <value>指定したフォルダー(&amp;P):</value>
+    <value>指定したフォルダー(&amp;P)：</value>
   </data>
   <data name="Resource2405" xml:space="preserve">
     <value>リムーバブルドライブの場合のみ使用</value>
@@ -673,7 +673,7 @@
     <value>NanaZipはフリーソフトウェアです</value>
   </data>
   <data name="Resource3000" xml:space="preserve">
-    <value>必要な量のメモリを割り当てることができません。</value>
+    <value>必要なメモリを割り当てられません。</value>
   </data>
   <data name="Resource3001" xml:space="preserve">
     <value>エラーはありません。</value>
@@ -704,23 +704,23 @@
 アーカイブを更新しますか？</value>
   </data>
   <data name="Resource3010" xml:space="preserve">
-    <value>ファイルを更新できません
-「{0}」</value>
+    <value>次のファイルを更新できません：
+{0}</value>
   </data>
   <data name="Resource3011" xml:space="preserve">
     <value>外部ツールを起動できません。</value>
   </data>
   <data name="Resource3012" xml:space="preserve">
-    <value>ファイルはウイルスの疑いがあります（ファイル名に大量のスペースを含むため）。</value>
+    <value>ファイル名に大量のスペースが含まれているため、ウイルスの疑いがあります。</value>
   </data>
   <data name="Resource3013" xml:space="preserve">
     <value>パスが長いフォルダーではこの操作を実行できません。</value>
   </data>
   <data name="Resource3014" xml:space="preserve">
-    <value>1つのファイルを選択してください。</value>
+    <value>ファイルを1つ選択してください。</value>
   </data>
   <data name="Resource3015" xml:space="preserve">
-    <value>1つ以上のファイルを選択してください。</value>
+    <value>ファイルを1つ以上選択してください。</value>
   </data>
   <data name="Resource3016" xml:space="preserve">
     <value>項目が多すぎます。</value>
@@ -780,13 +780,13 @@
     <value>展開</value>
   </data>
   <data name="Resource3401" xml:space="preserve">
-    <value>展開先(&amp;X):</value>
+    <value>展開先(&amp;X)：</value>
   </data>
   <data name="Resource3402" xml:space="preserve">
     <value>ファイルの展開先を指定してください。</value>
   </data>
   <data name="Resource3410" xml:space="preserve">
-    <value>パス出力モード:</value>
+    <value>パス出力モード：</value>
   </data>
   <data name="Resource3411" xml:space="preserve">
     <value>フルパス</value>
@@ -801,7 +801,7 @@
     <value>相対パス</value>
   </data>
   <data name="Resource3420" xml:space="preserve">
-    <value>上書きモード:</value>
+    <value>上書きモード：</value>
   </data>
   <data name="Resource3421" xml:space="preserve">
     <value>上書きする前に確認</value>
@@ -810,7 +810,7 @@
     <value>確認せず上書き</value>
   </data>
   <data name="Resource3423" xml:space="preserve">
-    <value>既存ファイルはスキップ</value>
+    <value>既存ファイルをスキップ</value>
   </data>
   <data name="Resource3424" xml:space="preserve">
     <value>名前を自動変更</value>
@@ -831,7 +831,7 @@
     <value>開いたときに自動で展開（Shiftキーでスキップ）</value>
   </data>
   <data name="Resource3440" xml:space="preserve">
-    <value>Zone.Idストリームの引き継ぎ:</value>
+    <value>Zone.Idストリームの引き継ぎ：</value>
   </data>
   <data name="Resource3441" xml:space="preserve">
     <value>安全でないファイルのみ</value>
@@ -912,10 +912,10 @@
     <value>パスワードの入力</value>
   </data>
   <data name="Resource3801" xml:space="preserve">
-    <value>パスワード:</value>
+    <value>パスワード：</value>
   </data>
   <data name="Resource3802" xml:space="preserve">
-    <value>パスワードの確認:</value>
+    <value>パスワードの確認：</value>
   </data>
   <data name="Resource3803" xml:space="preserve">
     <value>パスワードを表示(&amp;S)</value>
@@ -924,7 +924,7 @@
     <value>パスワードが一致しません。</value>
   </data>
   <data name="Resource3805" xml:space="preserve">
-    <value>パスワードには半角英数記号 (!, #, $, ...) のみを使用してください。</value>
+    <value>パスワードには半角英数字および記号（!, #, $, ...）のみを使用してください。</value>
   </data>
   <data name="Resource3806" xml:space="preserve">
     <value>パスワードが長すぎます。</value>
@@ -933,61 +933,61 @@
     <value>パスワード</value>
   </data>
   <data name="Resource3900" xml:space="preserve">
-    <value>経過時間:</value>
+    <value>経過時間：</value>
   </data>
   <data name="Resource3901" xml:space="preserve">
-    <value>残り時間:</value>
+    <value>残り時間：</value>
   </data>
   <data name="Resource3902" xml:space="preserve">
-    <value>合計サイズ:</value>
+    <value>合計サイズ：</value>
   </data>
   <data name="Resource3903" xml:space="preserve">
-    <value>速度:</value>
+    <value>速度：</value>
   </data>
   <data name="Resource3904" xml:space="preserve">
-    <value>処理済み:</value>
+    <value>処理済み：</value>
   </data>
   <data name="Resource3905" xml:space="preserve">
-    <value>圧縮率:</value>
+    <value>圧縮率：</value>
   </data>
   <data name="Resource3906" xml:space="preserve">
-    <value>エラー:</value>
+    <value>エラー：</value>
   </data>
   <data name="Resource3907" xml:space="preserve">
-    <value>アーカイブ数:</value>
+    <value>アーカイブ数：</value>
   </data>
   <data name="Resource4000" xml:space="preserve">
     <value>圧縮</value>
   </data>
   <data name="Resource4001" xml:space="preserve">
-    <value>圧縮先(&amp;A):</value>
+    <value>圧縮先(&amp;A)：</value>
   </data>
   <data name="Resource4002" xml:space="preserve">
-    <value>更新モード(&amp;U):</value>
+    <value>更新モード(&amp;U)：</value>
   </data>
   <data name="Resource4003" xml:space="preserve">
-    <value>アーカイブ形式(&amp;F):</value>
+    <value>アーカイブ形式(&amp;F)：</value>
   </data>
   <data name="Resource4004" xml:space="preserve">
-    <value>圧縮レベル(&amp;L):</value>
+    <value>圧縮レベル(&amp;L)：</value>
   </data>
   <data name="Resource4005" xml:space="preserve">
-    <value>圧縮方式(&amp;M):</value>
+    <value>圧縮方式(&amp;M)：</value>
   </data>
   <data name="Resource4006" xml:space="preserve">
-    <value>辞書サイズ(&amp;D):</value>
+    <value>辞書サイズ(&amp;D)：</value>
   </data>
   <data name="Resource4007" xml:space="preserve">
-    <value>ワードサイズ(&amp;W):</value>
+    <value>ワードサイズ(&amp;W)：</value>
   </data>
   <data name="Resource4008" xml:space="preserve">
-    <value>ソリッドブロックサイズ:</value>
+    <value>ソリッドブロックサイズ：</value>
   </data>
   <data name="Resource4009" xml:space="preserve">
-    <value>CPUスレッド数:</value>
+    <value>CPUスレッド数：</value>
   </data>
   <data name="Resource4010" xml:space="preserve">
-    <value>パラメーター(&amp;P):</value>
+    <value>パラメーター(&amp;P)：</value>
   </data>
   <data name="Resource4011" xml:space="preserve">
     <value>オプション</value>
@@ -1002,16 +1002,16 @@
     <value>暗号化</value>
   </data>
   <data name="Resource4015" xml:space="preserve">
-    <value>暗号化方式:</value>
+    <value>暗号化方式：</value>
   </data>
   <data name="Resource4016" xml:space="preserve">
     <value>ファイル名を暗号化(&amp;N)</value>
   </data>
   <data name="Resource4017" xml:space="preserve">
-    <value>圧縮に必要なメモリ:</value>
+    <value>圧縮に必要なメモリ：</value>
   </data>
   <data name="Resource4018" xml:space="preserve">
-    <value>展開に必要なメモリ:</value>
+    <value>展開に必要なメモリ：</value>
   </data>
   <data name="Resource4019" xml:space="preserve">
     <value>圧縮後に元のファイルを削除</value>
@@ -1074,7 +1074,7 @@
     <value>日時</value>
   </data>
   <data name="Resource4081" xml:space="preserve">
-    <value>タイムスタンプの精度:</value>
+    <value>タイムスタンプの精度：</value>
   </data>
   <data name="Resource4082" xml:space="preserve">
     <value>更新日時を保存</value>
@@ -1104,10 +1104,10 @@
     <value>移動</value>
   </data>
   <data name="Resource6002" xml:space="preserve">
-    <value>コピー先:</value>
+    <value>コピー先：</value>
   </data>
   <data name="Resource6003" xml:space="preserve">
-    <value>移動先:</value>
+    <value>移動先：</value>
   </data>
   <data name="Resource6004" xml:space="preserve">
     <value>コピーしています...</value>
@@ -1131,7 +1131,7 @@
     <value>ファイルコピーの確認</value>
   </data>
   <data name="Resource6011" xml:space="preserve">
-    <value>ファイルをアーカイブに追加してよろしいですか？</value>
+    <value>ファイルを次のアーカイブに追加してよろしいですか</value>
   </data>
   <data name="Resource6100" xml:space="preserve">
     <value>ファイル削除の確認</value>
@@ -1167,10 +1167,10 @@
     <value>ファイル作成</value>
   </data>
   <data name="Resource6302" xml:space="preserve">
-    <value>フォルダー名:</value>
+    <value>フォルダー名：</value>
   </data>
   <data name="Resource6303" xml:space="preserve">
-    <value>ファイル名:</value>
+    <value>ファイル名：</value>
   </data>
   <data name="Resource6304" xml:space="preserve">
     <value>新しいフォルダー</value>
@@ -1188,7 +1188,7 @@
     <value>コメント</value>
   </data>
   <data name="Resource6401" xml:space="preserve">
-    <value>コメント(&amp;C):</value>
+    <value>コメント(&amp;C)：</value>
   </data>
   <data name="Resource6402" xml:space="preserve">
     <value>選択</value>
@@ -1197,7 +1197,7 @@
     <value>選択解除</value>
   </data>
   <data name="Resource6404" xml:space="preserve">
-    <value>ワイルドカード:</value>
+    <value>ワイルドカード：</value>
   </data>
   <data name="Resource6600" xml:space="preserve">
     <value>プロパティ</value>
@@ -1248,10 +1248,10 @@
     <value>ファイル分割</value>
   </data>
   <data name="Resource7301" xml:space="preserve">
-    <value>分割先(&amp;S):</value>
+    <value>分割先(&amp;S)：</value>
   </data>
   <data name="Resource7302" xml:space="preserve">
-    <value>ボリュームサイズ（バイト）(&amp;V):</value>
+    <value>ボリュームサイズ（バイト）(&amp;V)：</value>
   </data>
   <data name="Resource7303" xml:space="preserve">
     <value>分割しています...</value>
@@ -1269,14 +1269,14 @@
     <value>無効なボリュームサイズ</value>
   </data>
   <data name="Resource7308" xml:space="preserve">
-    <value>指定されたボリュームサイズ: {0}バイト
+    <value>指定されたボリュームサイズ：{0}バイト
 このサイズでアーカイブを分割してよろしいですか？</value>
   </data>
   <data name="Resource7400" xml:space="preserve">
     <value>ファイル結合</value>
   </data>
   <data name="Resource7401" xml:space="preserve">
-    <value>結合先(&amp;C):</value>
+    <value>結合先(&amp;C)：</value>
   </data>
   <data name="Resource7402" xml:space="preserve">
     <value>結合しています...</value>
@@ -1288,7 +1288,7 @@
     <value>分割ファイルの一部として認識できません。</value>
   </data>
   <data name="Resource7405" xml:space="preserve">
-    <value>2つ以上の分割ファイルが見つかりません。</value>
+    <value>分割ファイルが2つ以上見つかりません。</value>
   </data>
   <data name="Resource7500" xml:space="preserve">
     <value>チェックサムを計算しています...</value>
@@ -1297,16 +1297,16 @@
     <value>チェックサム情報</value>
   </data>
   <data name="Resource7502" xml:space="preserve">
-    <value>CRC（データのみ）:</value>
+    <value>CRC（データのみ）：</value>
   </data>
   <data name="Resource7503" xml:space="preserve">
-    <value>CRC（データと名前）:</value>
+    <value>CRC（データと名前）：</value>
   </data>
   <data name="Resource7600" xml:space="preserve">
     <value>ベンチマーク</value>
   </data>
   <data name="Resource7601" xml:space="preserve">
-    <value>メモリ使用量:</value>
+    <value>メモリ使用量：</value>
   </data>
   <data name="Resource7602" xml:space="preserve">
     <value>圧縮</value>
@@ -1333,7 +1333,7 @@
     <value>評価 / 使用率</value>
   </data>
   <data name="Resource7610" xml:space="preserve">
-    <value>テスト回数:</value>
+    <value>テスト回数：</value>
   </data>
   <data name="Resource7700" xml:space="preserve">
     <value>リンク作成</value>
@@ -1342,10 +1342,10 @@
     <value>リンク作成</value>
   </data>
   <data name="Resource7702" xml:space="preserve">
-    <value>作成するリンク:</value>
+    <value>作成するリンク：</value>
   </data>
   <data name="Resource7703" xml:space="preserve">
-    <value>リンクの参照先:</value>
+    <value>リンクの参照先：</value>
   </data>
   <data name="Resource7710" xml:space="preserve">
     <value>リンクの種類</value>
