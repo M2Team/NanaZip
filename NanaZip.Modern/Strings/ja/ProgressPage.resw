@@ -40,25 +40,25 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=2.0.3500.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="ElapsedTimeLabel.Text" xml:space="preserve">
-    <value>経過時間:</value>
+    <value>経過時間：</value>
   </data>
   <data name="RemainingTimeLabel.Text" xml:space="preserve">
-    <value>残り時間:</value>
+    <value>残り時間：</value>
   </data>
   <data name="TotalSizeLabel.Text" xml:space="preserve">
-    <value>合計サイズ:</value>
+    <value>合計サイズ：</value>
   </data>
   <data name="SpeedLabel.Text" xml:space="preserve">
-    <value>速度:</value>
+    <value>速度：</value>
   </data>
   <data name="ProcessedLabel.Text" xml:space="preserve">
-    <value>処理済み:</value>
+    <value>処理済み：</value>
   </data>
   <data name="CompressionRatioLabel.Text" xml:space="preserve">
-    <value>圧縮率:</value>
+    <value>圧縮率：</value>
   </data>
   <data name="ErrorsLabel.Text" xml:space="preserve">
-    <value>エラー:</value>
+    <value>エラー：</value>
   </data>
   <data name="FilesLabel.Text" xml:space="preserve">
     <value>ファイル数</value>
