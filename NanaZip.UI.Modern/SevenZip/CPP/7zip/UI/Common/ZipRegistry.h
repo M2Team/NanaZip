@@ -197,6 +197,7 @@ struct CContextMenuInfo
 
   // **************** NanaZip Modification Start ****************
   CBoolPair ExtractOnOpen;
+  CBoolPair RecycleAfterExtract;
   // **************** NanaZip Modification End ****************
 
   /*

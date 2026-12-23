@@ -16,10 +16,12 @@ BEGIN
   LTEXT    "Context menu items:", IDT_SYSTEM_CONTEXT_MENU_ITEMS, m, m + 52, xc, 8
   CONTROL  "List", IDL_SYSTEM_OPTIONS, "SysListView32",
            LVS_REPORT | LVS_SINGLESEL | LVS_NOCOLUMNHEADER | WS_BORDER | WS_TABSTOP,
-           m, m + y, xc, yc - y
-
   // **************** NanaZip Modification Start ****************
-  CONTROL  "Extract on open", IDX_EXTRACT_ON_OPEN, MY_CHECKBOX, m, m + yc + 14, xc, 10
+  //       m, m + y, xc, yc - y
+           m, m + y, xc, yc - y - 28
+  CONTROL  "Extract on open", IDX_EXTRACT_ON_OPEN, MY_CHECKBOX, m, m + yc - 24, xc, 10
+  CONTROL  "Move archive to Recycle Bin after successful extraction",
+           IDX_RECYCLE_AFTER_EXTRACT, MY_CHECKBOX, m + 10, m + yc - 10, xc - 10, 10
   // **************** NanaZip Modification End ****************
 END
 

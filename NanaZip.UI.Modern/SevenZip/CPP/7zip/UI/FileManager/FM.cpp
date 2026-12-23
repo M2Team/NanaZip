@@ -497,7 +497,9 @@ static bool CallExtractOnOpen() {
     false,
     false,
     ci.WriteZone,
-    true);
+    true,
+    false,
+    ci.RecycleAfterExtract.Val);
   return true;
 }
 // **************** NanaZip Modification End ****************

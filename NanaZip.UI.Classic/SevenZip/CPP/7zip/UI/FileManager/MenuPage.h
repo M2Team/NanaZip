@@ -17,6 +17,7 @@ class CMenuPage: public NWindows::NControl::CPropertyPage
 
   // **************** NanaZip Modification Start ****************
   bool m_ExtractOnOpenChanged;
+  bool m_RecycleAfterExtractChanged;
   // **************** NanaZip Modification End ****************
 
   void Clear_MenuChanged()
@@ -27,6 +28,7 @@ class CMenuPage: public NWindows::NControl::CPropertyPage
 
     // **************** NanaZip Modification Start ****************
     m_ExtractOnOpenChanged = false;
+    this->m_RecycleAfterExtractChanged = false;
     // **************** NanaZip Modification End ****************
   }
 

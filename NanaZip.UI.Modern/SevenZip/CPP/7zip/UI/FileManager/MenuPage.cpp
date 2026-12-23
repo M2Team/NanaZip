@@ -34,6 +34,7 @@ static const UInt32 kLangIDs[] =
   IDT_SYSTEM_ZONE,
   // **************** NanaZip Modification Start ****************
   IDX_EXTRACT_ON_OPEN,
+  IDX_RECYCLE_AFTER_EXTRACT,
 // **************** NanaZip Modification End ****************
   IDT_SYSTEM_CONTEXT_MENU_ITEMS
 };
@@ -107,6 +108,8 @@ bool CMenuPage::OnInit()
 
   // **************** NanaZip Modification Start ****************
   CheckButton(IDX_EXTRACT_ON_OPEN, ci.ExtractOnOpen.Val);
+  this->CheckButton(IDX_RECYCLE_AFTER_EXTRACT, ci.RecycleAfterExtract.Val);
+  this->EnableItem(IDX_RECYCLE_AFTER_EXTRACT, ci.ExtractOnOpen.Val);
   // **************** NanaZip Modification End ****************
 
   _listView.Attach(GetItem(IDL_SYSTEM_OPTIONS));
@@ -207,7 +210,7 @@ LONG CMenuPage::OnApply()
     _elimDup_Changed ||
     _writeZone_Changed ||
     _flags_Changed ||
-    m_ExtractOnOpenChanged)
+    m_ExtractOnOpenChanged || this->m_RecycleAfterExtractChanged)
   // **************** NanaZip Modification End ****************
   {
     CContextMenuInfo ci;
@@ -238,6 +241,8 @@ LONG CMenuPage::OnApply()
     // **************** NanaZip Modification Start ****************
     ci.ExtractOnOpen.Val = IsButtonCheckedBool(IDX_EXTRACT_ON_OPEN);
     ci.ExtractOnOpen.Def = m_ExtractOnOpenChanged;
+    ci.RecycleAfterExtract.Val = this->IsButtonCheckedBool(IDX_RECYCLE_AFTER_EXTRACT);
+    ci.RecycleAfterExtract.Def = this->m_RecycleAfterExtractChanged;
     // **************** NanaZip Modification End ****************
 
     ci.Save();
@@ -259,6 +264,11 @@ bool CMenuPage::OnButtonClicked(int buttonID, HWND buttonHWND)
     // **************** NanaZip Modification Start ****************
     case IDX_EXTRACT_ON_OPEN:
       m_ExtractOnOpenChanged = true;
+      this->EnableItem(IDX_RECYCLE_AFTER_EXTRACT,
+          this->IsButtonCheckedBool(IDX_EXTRACT_ON_OPEN));
+      break;
+    case IDX_RECYCLE_AFTER_EXTRACT:
+      this->m_RecycleAfterExtractChanged = true;
       break;
     // **************** NanaZip Modification End ****************
 
