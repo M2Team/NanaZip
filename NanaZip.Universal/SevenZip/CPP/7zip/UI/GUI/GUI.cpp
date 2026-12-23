@@ -13,6 +13,10 @@
 #include <Shlwapi.h>
 #endif
 
+// **************** NanaZip Modification Start ****************
+#include "RecycleArchive.h"
+// **************** NanaZip Modification End ****************
+
 #include "../../../Common/MyInitGuid.h"
 
 #include "../../../Common/CommandLineParser.h"
@@ -331,6 +335,15 @@ static int Main2()
 
     ecs->MultiArcMode = (ArchivePathsSorted.Size() > 1);
 
+    // **************** NanaZip Modification Start ****************
+    NanaZip::RecycleArchive Recycle;
+    if (eo.RecycleAfterExtract && !eo.TestMode && !eo.StdInMode &&
+        !eo.StdOutMode && !options.ShowDialog &&
+        ArchivePathsFullSorted.Size() == 1)
+    {
+        Recycle.Prepare(ArchivePathsFullSorted.Front());
+    }
+    // **************** NanaZip Modification End ****************
     HRESULT result = ExtractGUI(
           // EXTERNAL_CODECS_VARS_L
           codecs,
@@ -355,6 +368,8 @@ static int Main2()
     else if (eo.OpenFolder.Val) {
       ShellExecuteW(NULL, NULL, ecs->Stat.OutDir, NULL, NULL, SW_SHOWNORMAL);
     }
+    if (ecs->Stat.CompleteArchive && !Recycle.Commit())
+      return NExitCode::kWarning;
     // **************** NanaZip Modification End ****************
   }
   else if (options.Command.IsFromUpdateGroup())

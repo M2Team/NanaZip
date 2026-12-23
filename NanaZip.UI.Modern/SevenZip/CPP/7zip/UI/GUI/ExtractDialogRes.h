@@ -22,6 +22,7 @@
 // **************** NanaZip Modification Start ****************
 #define IDX_EXTRACT_OPEN_FOLDER     3433
 #define IDX_EXTRACT_ON_OPEN         3434
+#define IDX_RECYCLE_AFTER_EXTRACT     3435
 // **************** NanaZip Modification End ****************
 
 #define IDX_PASSWORD_SHOW           3803

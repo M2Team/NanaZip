@@ -190,6 +190,7 @@ enum Enum
   kElimDup,
   // **************** NanaZip Modification Start ****************
   kSmartExtract,
+  kRecycleAfterExtract,
   // **************** NanaZip Modification End ****************
   kFullPathMode,
   kOutDirMode,
@@ -349,6 +350,7 @@ static const CSwitchForm kSwitchForms[] =
   { "spe", SWFRM_MINUS },
   // **************** NanaZip Modification Start ****************
   { "sps", SWFRM_MINUS },
+  { "srecycle", SWFRM_SIMPLE },
   // **************** NanaZip Modification End ****************
   { "spf", SWFRM_STRING_SINGL(0) },
   { "spo", NSwitchType::kChar, false, 1, "dcr" }, // kOutDirMode
@@ -1488,6 +1490,9 @@ void CArcCmdLineParser::Parse2(CArcCmdLineOptions &options)
     options.ExtractOptions.SmartExtract.Def = true;
     options.ExtractOptions.SmartExtract.Val = !parser[NKey::kSmartExtract].WithMinus;
   }
+  options.ExtractOptions.RecycleAfterExtract =
+      parser[NKey::kRecycleAfterExtract].ThereIs &&
+      options.ExtractOptions.SmartExtract.Val;
   if (parser[NKey::kOpenFolder].ThereIs)
   {
     options.OpenFolder.Def = true;

@@ -161,6 +161,7 @@
     <ClInclude Include="SevenZip\CPP\7zip\UI\GUI\ExtractDialog.h" />
     <ClInclude Include="SevenZip\CPP\7zip\UI\GUI\ExtractDialogRes.h" />
     <ClInclude Include="SevenZip\CPP\7zip\UI\GUI\ExtractGUI.h" />
+    <ClInclude Include="SevenZip\CPP\7zip\UI\GUI\RecycleArchive.h" />
     <ClInclude Include="SevenZip\CPP\7zip\UI\GUI\ExtractRes.h" />
     <ClInclude Include="SevenZip\CPP\7zip\UI\GUI\HashGUI.h" />
     <ClInclude Include="SevenZip\CPP\7zip\UI\GUI\resource2.h" />
@@ -304,6 +305,7 @@
     <ClCompile Include="SevenZip\CPP\7zip\UI\GUI\ExtractDialog.cpp" />
     <ClCompile Include="SevenZip\CPP\7zip\UI\GUI\ExtractGUI.cpp" />
     <ClCompile Include="SevenZip\CPP\7zip\UI\GUI\GUI.cpp" />
+    <ClCompile Include="SevenZip\CPP\7zip\UI\GUI\RecycleArchive.cpp" />
     <ClCompile Include="SevenZip\CPP\7zip\UI\GUI\HashGUI.cpp" />
     <ClCompile Include="SevenZip\CPP\7zip\UI\GUI\UpdateCallbackGUI.cpp" />
     <ClCompile Include="SevenZip\CPP\7zip\UI\GUI\UpdateCallbackGUI2.cpp" />

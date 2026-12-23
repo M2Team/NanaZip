@@ -1327,6 +1327,10 @@ HRESULT CArchiveExtractCallback::CheckExistFile(FString &fullProcessedPath, bool
     }
     else // not Rename*
     {
+      // **************** NanaZip Modification Start ****************
+      // An overwrite can replace an earlier entry from this same archive.
+      this->ExpectedItemCount = 0;
+      // **************** NanaZip Modification End ****************
       if (fileInfo.IsDir())
       {
         // do we need to delete all files in folder?
@@ -2860,6 +2864,14 @@ Z7_COM7F_IMF(CArchiveExtractCallback::SetOperationResult(Int32 opRes))
 
   #endif // Z7_SFX
 
+  // **************** NanaZip Modification Start ****************
+  // A skipped entry can report kOK without ever opening an output file.
+  if (this->ExpectedItemCount && this->_extractMode && this->_outFileStream &&
+      !this->_item.IsDir && opRes == NArchive::NExtract::NOperationResult::kOK)
+  {
+    ++this->WrittenFiles;
+  }
+  // **************** NanaZip Modification End ****************
   RINOK(CloseReparseAndFile())
   
 #ifdef Z7_USE_SECURITY_CODE

@@ -827,6 +827,9 @@ Do you want to update it in the archive?</value>
   <data name="Resource3433" xml:space="preserve">
     <value>Open folder after extracting</value>
   </data>
+  <data name="Resource3435" xml:space="preserve">
+    <value>Move archive to Recycle Bin after successful extraction</value>
+  </data>
   <data name="Resource3434" xml:space="preserve">
     <value>Extract on open (hold Shift to skip)</value>
   </data>

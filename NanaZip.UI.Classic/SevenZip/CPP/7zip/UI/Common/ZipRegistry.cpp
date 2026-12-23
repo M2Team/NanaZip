@@ -539,6 +539,7 @@ static LPCTSTR const kElimDup = TEXT("ElimDupExtract");
 static LPCTSTR const kWriteZoneId = TEXT("WriteZoneIdExtract");
 // **************** NanaZip Modification Start ****************
 static LPCTSTR const kExtractOnOpen = TEXT("ExtractOnOpen");
+static LPCTSTR const kRecycleAfterExtract = TEXT("RecycleAfterExtract");
 // **************** NanaZip Modification End ****************
 
 void CContextMenuInfo::Save() const
@@ -555,6 +556,7 @@ void CContextMenuInfo::Save() const
 
   // **************** NanaZip Modification Start ****************
   Key_Set_BoolPair(key, kExtractOnOpen, ExtractOnOpen);
+  Key_Set_BoolPair(key, kRecycleAfterExtract, RecycleAfterExtract);
   // **************** NanaZip Modification End ****************
   
   if (Flags_Def)
@@ -578,6 +580,8 @@ void CContextMenuInfo::Load()
 
   ExtractOnOpen.Val = false;
   ExtractOnOpen.Def = false;
+  RecycleAfterExtract.Val = false;
+  RecycleAfterExtract.Def = false;
   // **************** NanaZip Modification End ****************
 
   Flags = (UInt32)(Int32)-1;
@@ -600,6 +604,7 @@ void CContextMenuInfo::Load()
   }
 
   Key_Get_BoolPair(key, kExtractOnOpen, ExtractOnOpen);
+  Key_Get_BoolPair(key, kRecycleAfterExtract, RecycleAfterExtract);
   // **************** NanaZip Modification End ****************
 
   Flags_Def = (key.GetValue_IfOk(kContextMenu, Flags) == ERROR_SUCCESS);

@@ -38,6 +38,35 @@ static void SetErrorMessage(const char *message,
 }
 
 
+// **************** NanaZip Modification Start ****************
+static bool CanRecycleArchive(
+    const CCodecs &Codecs,
+    const CArchiveLink &Link)
+{
+  // A single input can still refer to other volumes or a nested archive.
+  if (!Link.VolumePaths.IsEmpty() || Link.NonOpen_ErrorInfo.IsThereErrorOrWarning())
+    return false;
+  FOR_VECTOR (i, Link.Arcs)
+  {
+    const CArc &Arc = Link.Arcs[i];
+    if (Arc.FormatIndex < 0 || Arc.ErrorInfo.IsThereErrorOrWarning() ||
+        Arc.ErrorInfo.ErrorFormatIndex >= 0 ||
+        ::_wcsicmp(Codecs.GetFormatNamePtr(Arc.FormatIndex), L"Split") == 0)
+      return false;
+    NCOM::CPropVariant IsVolume;
+    NCOM::CPropVariant NumVolumes;
+    if (Arc.Archive->GetArchiveProperty(kpidIsVolume, &IsVolume) != S_OK ||
+        (IsVolume.vt != VT_EMPTY &&
+            (IsVolume.vt != VT_BOOL || IsVolume.boolVal != VARIANT_FALSE)) ||
+        Arc.Archive->GetArchiveProperty(kpidNumVolumes, &NumVolumes) != S_OK ||
+        (NumVolumes.vt != VT_EMPTY &&
+            (NumVolumes.vt != VT_UI4 || NumVolumes.ulVal > 1)))
+      return false;
+  }
+  return true;
+}
+// **************** NanaZip Modification End ****************
+
 static HRESULT DecompressArchive(
     CCodecs *codecs,
     const CArchiveLink &arcLink,
@@ -201,6 +230,11 @@ static HRESULT DecompressArchive(
     // **************** NanaZip Modification Start ****************
     if (options.SmartExtract.Val)
     {
+      if (options.RecycleAfterExtract && realIndices.Size() == numItems &&
+          CanRecycleArchive(*codecs, arcLink))
+      {
+        ecs->ExpectedItemCount = numItems;
+      }
       std::set<std::wstring> firstLevelSet;
       for (UInt32 i = 0; i < numItems; i++)
       {
@@ -673,6 +707,9 @@ HRESULT Extract(
   st.PackSize = ecs->LocalProgressSpec->InSize;
   // **************** NanaZip Modification Start ****************
   st.OutDir = ecs->OutDir;
+  st.CompleteArchive = st.NumArchives == 1 && st.NumAltStreams == 0 &&
+      ecs->WrittenFiles != 0 && ecs->WrittenFiles == st.NumFiles &&
+      ecs->WrittenFiles + st.NumFolders == ecs->ExpectedItemCount;
   // **************** NanaZip Modification End ****************
   return S_OK;
 }

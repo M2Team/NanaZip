@@ -495,6 +495,8 @@ public:
 
   // **************** NanaZip Modification Start ****************
   FString OutDir;
+  UInt32 ExpectedItemCount = 0;
+  UInt64 WrittenFiles = 0;
   // **************** NanaZip Modification End ****************
 
   CArchiveExtractCallback();
@@ -515,6 +517,10 @@ public:
 #endif
     _keepAndReplaceEmptyDirPrefixes = keepAndReplaceEmptyDirPrefixes;
     NumFolders = NumFiles = NumAltStreams = UnpackSize = AltStreams_UnpackSize = 0;
+    // **************** NanaZip Modification Start ****************
+    this->ExpectedItemCount = 0;
+    this->WrittenFiles = 0;
+    // **************** NanaZip Modification End ****************
   }
 
   #ifndef Z7_SFX

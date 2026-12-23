@@ -28,6 +28,7 @@ struct CExtractOptionsBase
   CBoolPair ElimDup;
   // **************** NanaZip Modification Start ****************
   CBoolPair SmartExtract;
+  bool RecycleAfterExtract = false;
   // **************** NanaZip Modification End ****************
 
   bool ExcludeDirItems;
@@ -102,6 +103,7 @@ struct CDecompressStat
   UInt64 NumAltStreams;
   // **************** NanaZip Modification Start ****************
   FString OutDir;
+  bool CompleteArchive = false;
   // **************** NanaZip Modification End ****************
 
   void Clear()
@@ -109,6 +111,7 @@ struct CDecompressStat
     NumArchives = UnpackSize = AltStreams_UnpackSize = PackSize = NumFolders = NumFiles = NumAltStreams = 0;
     // **************** NanaZip Modification Start ****************
     OutDir.Empty();
+    this->CompleteArchive = false;
     // **************** NanaZip Modification End ****************
   }
 };
