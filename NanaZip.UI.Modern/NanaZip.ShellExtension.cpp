@@ -499,10 +499,15 @@ namespace NanaZip::ShellExtension
                     ? ArchiveName
                     : (Is7z ? ArchiveName7z : ArchiveNameZip));
 
+                std::wstring ArchiveType = (
+                    AddExtension
+                    ? L""
+                    : (Is7z ? L"7z" : L"zip"));
+
                 CompressFiles(
                     BaseFolder.c_str(),
                     Name.c_str(),
-                    Is7z ? L"7z" : L"zip",
+                    ArchiveType.c_str(),
                     AddExtension,
                     FileNames,
                     Email,
