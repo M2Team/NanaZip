@@ -314,8 +314,7 @@ HRESULT CHashCallbackConsole::SetOperationResult(UInt64 fileSize, const CHashBun
     else
     {
       UString temp (_fileName);
-      _so->Normalize_UString_Path(temp);
-      _so->Convert_UString_to_AString(temp, s);
+      _so->Convert_UString_Path_to_AString_Normalize_inPlace(temp, s);
     }
     PrintResultLine(fileSize, hb.Hashers, k_HashCalc_Index_Current, showHash, s);
 

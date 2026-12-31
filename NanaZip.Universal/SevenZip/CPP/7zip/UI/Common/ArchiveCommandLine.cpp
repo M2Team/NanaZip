@@ -487,27 +487,16 @@ struct CNameOption
 
 
 static void AddNameToCensor(NWildcard::CCensor &censor,
-    const CNameOption &nop, const UString &name)
+    const CNameOption &nop, const UString &path)
 {
-  bool recursed = false;
-
-  switch ((int)nop.RecursedType)
-  {
-    case NRecursedType::kWildcardOnlyRecursed:
-      recursed = DoesNameContainWildcard(name);
-      break;
-    case NRecursedType::kRecursed:
-      recursed = true;
-      break;
-    default:
-      break;
-  }
-
   NWildcard::CCensorPathProps props;
-  props.Recursive = recursed;
   props.WildcardMatching = nop.WildcardMatching;
   props.MarkMode = nop.MarkMode;
-  censor.AddPreItem(nop.Include, name, props);
+  props.Recursive =
+      (nop.RecursedType == NRecursedType::kWildcardOnlyRecursed) ?
+        DoesNameContainWildcard(path) :
+        (nop.RecursedType == NRecursedType::kRecursed);
+  censor.AddPreItem(nop.Include, path, props);
 }
 
 #ifndef Z7_EXTRACT_ONLY
@@ -1541,6 +1530,21 @@ void CArcCmdLineParser::Parse2(CArcCmdLineOptions &options)
 
   bool thereAreSwitchIncludes = false;
 
+  {
+    options.Censor.RemoveDuplicateSeparators = false;
+    switch ((int)options.Command.CommandType)
+    {
+      case NCommandType::kAdd:
+      case NCommandType::kUpdate:
+      // case NCommandType::kDelete:
+      case NCommandType::kHash:
+        options.Censor.RemoveDuplicateSeparators = true;
+        break;
+      default:
+        break;
+    }
+  }
+
   if (parser[NKey::kInclude].ThereIs)
   {
     thereAreSwitchIncludes = true;
@@ -1698,6 +1702,7 @@ void CArcCmdLineParser::Parse2(CArcCmdLineOptions &options)
       throw CArcCmdLineException("Cannot use absolute pathnames for this command");
 
     NWildcard::CCensor &arcCensor = options.arcCensor;
+    arcCensor.RemoveDuplicateSeparators = true;
 
     CNameOption nopArc;
     // nopArc.RecursedType = NRecursedType::kNonRecursed; // default:  we don't want recursing for archives, if -r specified

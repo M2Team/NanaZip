@@ -221,7 +221,8 @@ static void PrintSpacesToString(char *dest, unsigned numSpaces)
 
 // extern int g_CodePage;
 
-static void PrintUString(EAdjustment adj, unsigned width, const UString &s, AString &temp)
+static void PrintUString_temp(EAdjustment adj, unsigned width,
+    UString &s, AString &temp)
 {
   /*
   // we don't need multibyte align.
@@ -252,7 +253,7 @@ static void PrintUString(EAdjustment adj, unsigned width, const UString &s, AStr
     numSpaces -= numLeftSpaces;
   }
   
-  g_StdOut.PrintUString(s, temp);
+  g_StdOut.Print_UString_Normalize_inPlace(s, temp);
   PrintSpaces(numSpaces);
 }
 
@@ -618,7 +619,7 @@ HRESULT CFieldPrinter::PrintItemInfo(UInt32 index, const CListStat &st)
           if (ConvertNtReparseToString((const Byte *)data, dataSize, s))
           {
             needPrint = false;
-            g_StdOut.PrintUString(s, TempAString);
+            g_StdOut.Print_UString_Normalize_inPlace(s, TempAString);
           }
         }
       
@@ -702,13 +703,11 @@ HRESULT CFieldPrinter::PrintItemInfo(UInt32 index, const CListStat &st)
         TempWString.SetFromBstr(prop.bstrVal);
         // do we need multi-line support here ?
         if (IsPropId_for_PathString(f.PropID))
-          g_StdOut.Normalize_UString_Path(TempWString);
-        else
-          g_StdOut.Normalize_UString(TempWString);
+          g_StdOut.Normalize_UString_Path_Slashes(TempWString);
         if (techMode)
-          g_StdOut.PrintUString(TempWString, TempAString);
+          g_StdOut.Print_UString_Normalize_inPlace(TempWString, TempAString);
         else
-          PrintUString(f.TextAdjustment, width, TempWString, TempAString);
+          PrintUString_temp(f.TextAdjustment, width, TempWString, TempAString);
       }
       else
       {
@@ -885,7 +884,7 @@ static void PrintPropVal_MultiLine(CStdOutStream &so, const wchar_t *val)
       if (next >= 0)
         size = (unsigned)next - start;
       temp.SetFrom(s.Ptr() + start, size);
-      so.NormalizePrint_UString(temp);
+      so.Print_UString_Normalize_inPlace(temp);
       so << endl;
       if (next < 0)
         break;
@@ -895,7 +894,7 @@ static void PrintPropVal_MultiLine(CStdOutStream &so, const wchar_t *val)
   }
   else
   {
-    so.NormalizePrint_UString(s);
+    so.Print_UString_Normalize_inPlace(s);
   }
   so << endl;
 }
@@ -910,11 +909,11 @@ static void PrintPropPair(CStdOutStream &so, const char *name, const wchar_t *va
     return;
   }
   UString s (val);
+  AString tempA;
   if (isPath)
-    so.Normalize_UString_Path(s);
+    so.Print_UString_Path_Normalize_inPlace(s, tempA);
   else
-    so.Normalize_UString(s);
-  so << s;
+    so.Print_UString_Normalize_inPlace(s, tempA);
   so << endl;
 }
 

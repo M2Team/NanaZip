@@ -49,19 +49,26 @@ CStdOutStream & endl(CStdOutStream & outStream) throw()
 
 CStdOutStream & CStdOutStream::operator<<(const wchar_t *s)
 {
-  AString temp;
   UString s2(s);
-  PrintUString(s2, temp);
+  return operator<<(s2);
+}
+
+CStdOutStream & CStdOutStream::operator<<(const UString &s)
+{
+  AString tempA;
+  Print_UString(s, tempA);
   return *this;
 }
 
-void CStdOutStream::PrintUString(const UString &s, AString &temp)
+void CStdOutStream::Print_UString(const UString &s, AString &tempA)
 {
-  Convert_UString_to_AString(s, temp);
-  *this << (const char *)temp;
+  const bool needNormalize_AString = false;
+  Convert_UString_to_AString_Spec(s, tempA, needNormalize_AString);
+  *this << (const char *)tempA;
 }
 
-void CStdOutStream::Convert_UString_to_AString(const UString &src, AString &dest)
+void CStdOutStream::Convert_UString_to_AString_Spec(
+    const UString &src, AString &dest, bool needNormalize_AString)
 {
   int codePage = CodePage;
   if (codePage == -1)
@@ -69,33 +76,32 @@ void CStdOutStream::Convert_UString_to_AString(const UString &src, AString &dest
   if ((unsigned)codePage == CP_UTF8)
     ConvertUnicodeToUTF8(src, dest);
   else
+  {
     UnicodeStringToMultiByte2(dest, src, (UINT)(unsigned)codePage);
+#ifndef _WIN32
+    if (!g_ForceToUTF8)
+      needNormalize_AString = false;
+#endif
+  }
+  if (needNormalize_AString && IsTerminalMode)
+    Utf8_NormalizeLine_for_Console(dest);
+}
+
+
+void CStdOutStream::Convert_UString_Path_to_AString_Normalize_inPlace(
+    UString &src, AString &dest)
+{
+  Normalize_UString_Path_Slashes(src);
+  Normalize_UString(src);
+  const bool needNormalize_AString = true;
+  Convert_UString_to_AString_Spec(src, dest, needNormalize_AString);
 }
 
 
 static const wchar_t kReplaceChar = '_';
 
-/*
-void CStdOutStream::Normalize_UString_LF_Allowed(UString &s)
-{
-  if (!IsTerminalMode)
-    return;
-
-  const unsigned len = s.Len();
-  wchar_t *d = s.GetBuf();
-
-    for (unsigned i = 0; i < len; i++)
-    {
-      const wchar_t c = d[i];
-      if (c == 0x1b || (c <= 13 && c >= 7 && c != '\n'))
-        d[i] = kReplaceChar;
-    }
-}
-*/
-
 static inline bool IsDangerousTerminalChar(wchar_t c)
 {
-  // return ((c <= 13 && c >= 7) || c == 0x1b);
 #if 0 && defined(WCHAR_MIN) && WCHAR_MIN < 0
   // wchar_t is signed type in posix usually.
   // but negative numbers are not expected in wchar_t strings.
@@ -137,21 +143,21 @@ void CStdOutStream::Normalize_UString(UString &s)
     }
 }
 
-void CStdOutStream::Normalize_UString_Path(UString &s)
+
+void CStdOutStream::Normalize_UString_Path_Slashes(UString &s)
 {
   if (ListPathSeparatorSlash.Def)
   {
 #ifdef _WIN32
     if (ListPathSeparatorSlash.Val)
       s.Replace(L'\\', L'/');
+    // else s.Replace(L'/', L'\\');
 #else
     if (!ListPathSeparatorSlash.Val)
       s.Replace(L'/', L'\\');
 #endif
   }
-  Normalize_UString(s);
 }
-
 
 /*
 void CStdOutStream::Normalize_UString(UString &src)
@@ -212,11 +218,33 @@ void CStdOutStream::Normalize_UString(UString &src)
 }
 */
 
+void CStdOutStream::Print_UString_Normalize_inPlace(
+    UString &s, AString &tempA)
+{
+  Normalize_UString(s);
+  const bool needNormalize_AString = true;
+  Convert_UString_to_AString_Spec(s, tempA, needNormalize_AString);
+  *this << (const char *)tempA;
+}
+
+void CStdOutStream::Print_UString_Path_Normalize_inPlace(
+    UString &s, AString &tempA)
+{
+  Normalize_UString_Path_Slashes(s);
+  Print_UString_Normalize_inPlace(s, tempA);
+}
+
+void CStdOutStream::Print_UString_Normalize_inPlace(UString &s)
+{
+  AString tempA;
+  Print_UString_Normalize_inPlace(s, tempA);
+}
+
 void CStdOutStream::NormalizePrint_UString_Path(const UString &s, UString &tempU, AString &tempA)
 {
   tempU = s;
-  Normalize_UString_Path(tempU);
-  PrintUString(tempU, tempA);
+  Normalize_UString_Path_Slashes(tempU);
+  Print_UString_Normalize_inPlace(tempU, tempA);
 }
 
 void CStdOutStream::NormalizePrint_UString_Path(const UString &s)
@@ -229,18 +257,17 @@ void CStdOutStream::NormalizePrint_UString_Path(const UString &s)
 void CStdOutStream::NormalizePrint_wstr_Path(const wchar_t *s)
 {
   UString tempU = s;
-  Normalize_UString_Path(tempU);
+  Normalize_UString_Path_Slashes(tempU);
   AString tempA;
-  PrintUString(tempU, tempA);
+  Print_UString_Normalize_inPlace(tempU, tempA);
 }
 
 void CStdOutStream::NormalizePrint_UString(const UString &s)
 {
   UString tempU = s;
-  Normalize_UString(tempU);
-  AString tempA;
-  PrintUString(tempU, tempA);
+  Print_UString_Normalize_inPlace(tempU);
 }
+
 
 CStdOutStream & CStdOutStream::operator<<(Int32 number) throw()
 {

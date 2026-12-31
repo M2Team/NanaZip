@@ -140,6 +140,18 @@ public:
     _overflow = false;
     _overflowIsAllowed = overflowIsAllowed;
   }
+
+  void Skip_overflowIsAllowed(UInt64 num)
+  {
+    if (num > _size)
+    {
+      _size = 0;
+      _overflow = true;
+    }
+    else
+      _size -= num;
+  }
+
   bool IsFinishedOK() const { return (_size == 0 && !_overflow); }
   UInt64 GetRem() const { return _size; }
 };

@@ -182,7 +182,7 @@ void GetUpdatePairInfoList(
     {
       const UString &s1 = dirNames[dirIndices[i]];
       const UString &s2 = dirNames[dirIndices[i + 1]];
-      if (CompareFileNames(s1, s2) == 0)
+      if (AreEqual_FilePaths_UString(s1, s2))
         ThrowError(k_Duplicate_inDir_Message, s1, s2);
     }
   }
@@ -286,7 +286,7 @@ void GetUpdatePairInfoList(
       {
         const unsigned hostLen = prevHostName->Len();
         if (name->Len() > hostLen)
-          if ((*name)[hostLen] == ':' && CompareFileNames(*prevHostName, name->Left(hostLen)) == 0)
+          if ((*name)[hostLen] == ':' && AreEqual_FilePaths_UString(*prevHostName, name->Left(hostLen)))
             pair.HostIndex = prevHostFile;
       }
     }

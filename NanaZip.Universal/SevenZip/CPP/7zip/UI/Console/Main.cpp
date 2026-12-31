@@ -478,30 +478,26 @@ static int WarningsCheck(HRESULT result, const CCallbackConsoleBase &callback,
     exitCode = NExitCode::kWarning;
   }
   
-  if (result != S_OK || errorInfo.ThereIsError())
+  const bool thereIsError = errorInfo.ThereIsError();
+  if (result != S_OK || thereIsError)
   {
     if (se)
     {
+      if (thereIsError)
+        *se << "\nError:\n";
+
       UString message;
       if (!errorInfo.Message.IsEmpty())
-      {
-        message += errorInfo.Message.Ptr();
-        message.Add_LF();
-      }
+        *se << errorInfo.Message << endl;
       {
         FOR_VECTOR(i, errorInfo.FileNames)
         {
-          message += fs2us(errorInfo.FileNames[i]);
-          message.Add_LF();
+          se->NormalizePrint_UString_Path(fs2us(errorInfo.FileNames[i]));
+          *se << endl;
         }
       }
       if (errorInfo.SystemError != 0)
-      {
-        message += NError::MyFormatMessage(errorInfo.SystemError);
-        message.Add_LF();
-      }
-      if (!message.IsEmpty())
-        *se << L"\nError:\n" << message;
+        *se << NError::MyFormatMessage(errorInfo.SystemError) << endl;
     }
 
     // we will work with (result) later
@@ -1117,7 +1113,9 @@ int Main2(
       // if (lib.Version != 0)
       so << ": " << (lib.Version >> 16) << ".";
       PrintNumber(so, lib.Version & 0xffff, 2);
-      so << " : " << lib.Path << endl;
+      so << " : ";
+      so.NormalizePrint_UString_Path(fs2us(lib.Path)); // lib.Path is FString
+      so << endl;
     }
     #endif
 

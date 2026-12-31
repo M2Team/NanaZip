@@ -4,13 +4,17 @@
 
 #include "Wildcard.h"
 
+#ifdef __APPLE__
+  #include <TargetConditionals.h>
+#endif
+
 extern
 bool g_CaseSensitive;
 bool g_CaseSensitive =
   #ifdef _WIN32
     false;
   #elif defined (__APPLE__)
-    #ifdef TARGET_OS_IPHONE
+    #if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
       true;
     #else
       false;
@@ -20,7 +24,7 @@ bool g_CaseSensitive =
   #endif
 
 
-bool IsPath1PrefixedByPath2(const wchar_t *s1, const wchar_t *s2)
+bool IsPath1PrefixedByPath2(const wchar_t *s1, const wchar_t *s2) throw()
 {
   if (g_CaseSensitive)
     return IsString1PrefixedByString2(s1, s2);
@@ -93,7 +97,75 @@ static int MyStringCompareNoCase_Path(const wchar_t *s1, const wchar_t *s2) thro
   }
 }
 
-int CompareFileNames(const wchar_t *s1, const wchar_t *s2) STRING_UNICODE_THROW
+bool AreEqual_FilePaths_UString(const UString &u1, const UString &u2) throw()
+{
+  if (u1.Len() != u2.Len())
+    return false;
+  const wchar_t *s1 = u1.Ptr();
+  const wchar_t *s2 = u2.Ptr();
+
+#if WCHAR_PATH_SEPARATOR == L'/'
+  // Linux: '/' is path separator
+  return g_CaseSensitive ?
+      StringsAreEqual(s1, s2) :
+      StringsAreEqualNoCase(s1, s2);
+#else
+  // Windows: '/' and '\\' are path separators
+  if (g_CaseSensitive)
+  {
+    for (;;)
+    {
+      const wchar_t c1 = *s1++;
+      const wchar_t c2 = *s2++;
+      if (c1 != c2)
+      {
+             if (c1 == WCHAR_PATH_SEPARATOR) { if (c2 == L'/') continue; }
+        else if (c2 == WCHAR_PATH_SEPARATOR) { if (c1 == L'/') continue; }
+        return false;
+      }
+      if (c1 == 0) return true;
+    }
+  }
+  else
+  {
+    for (;;)
+    {
+      const wchar_t c1 = *s1++;
+      const wchar_t c2 = *s2++;
+      if (c1 != c2)
+      {
+             if (c1 == WCHAR_PATH_SEPARATOR) { if (c2 == L'/') continue; }
+        else if (c2 == WCHAR_PATH_SEPARATOR) { if (c1 == L'/') continue; }
+        else if (MyCharUpper(c1) == MyCharUpper(c2)) continue;
+        return false;
+      }
+      if (c1 == 0) return true;
+    }
+  }
+#endif
+}
+
+
+/* AreEqual_FileNamesPure_UString() doesn't use special path
+   separators checks in (u1) and (u2) strings */
+#if WCHAR_PATH_SEPARATOR == L'/'
+#define AreEqual_FileNamesPure_UString  AreEqual_FilePaths_UString
+#else
+Z7_FORCE_INLINE
+bool AreEqual_FileNamesPure_UString(const UString &u1, const UString &u2) throw()
+{
+  if (u1.Len() != u2.Len())
+    return false;
+  const wchar_t *s1 = u1.Ptr();
+  const wchar_t *s2 = u2.Ptr();
+  return g_CaseSensitive ?
+      StringsAreEqual(s1, s2) :
+      StringsAreEqualNoCase(s1, s2);
+}
+#endif
+
+
+int CompareFileNames(const wchar_t *s1, const wchar_t *s2) throw() // STRING_UNICODE_THROW
 {
   /*
   printf("\nCompareFileNames");
@@ -108,48 +180,56 @@ int CompareFileNames(const wchar_t *s1, const wchar_t *s2) STRING_UNICODE_THROW
 }
 
 #ifndef USE_UNICODE_FSTRING
-int CompareFileNames(const char *s1, const char *s2)
+bool AreEqual_FilePaths_AString(const AString &s1, const AString &s2)
 {
   const UString u1 = fs2us(s1);
   const UString u2 = fs2us(s2);
-  return CompareFileNames(u1, u2);
+  return AreEqual_FilePaths_UString(u1, u2);
 }
 #endif
 
-// -----------------------------------------
-// this function compares name with mask
-// ? - any char
-// * - any char or empty
-
-static bool EnhancedMaskTest(const wchar_t *mask, const wchar_t *name)
+/*
+  '?' : any character
+  '*' : any sequence of characters; an empty sequence is permitted
+*/
+static bool EnhancedMaskTest(const wchar_t *mask, const wchar_t *name) throw()
 {
-  for (;;)
+  const wchar_t *starMask = NULL;
+  const wchar_t *starName = NULL;
+  const bool sensetive = g_CaseSensitive;
+
+  while (*name)
   {
-    const wchar_t m = *mask;
-    const wchar_t c = *name;
-    if (m == 0)
-      return (c == 0);
-    if (m == '*')
+    if (*mask == '*')
     {
-      if (EnhancedMaskTest(mask + 1, name))
-        return true;
-      if (c == 0)
-        return false;
+      // Skip consecutive asterisks (*** -> *)
+      do
+        ++mask;
+      while (*mask == '*');
+      if (*mask == 0)
+        return true; // Trailing '*' matches the rest of the string
+      starMask = mask;
+      starName = name;
+    }
+    if (*mask == '?' || *mask == *name
+        || (!sensetive && MyCharUpper(*mask) == MyCharUpper(*name)))
+    {
+      ++mask;
+      ++name;
+    }
+    else if (starMask)
+    {
+      mask = starMask;
+      name = ++starName;
     }
     else
-    {
-      if (m == '?')
-      {
-        if (c == 0)
-          return false;
-      }
-      else if (m != c)
-        if (g_CaseSensitive || MyCharUpper(m) != MyCharUpper(c))
-          return false;
-      mask++;
-    }
-    name++;
+      return false;
   }
+
+  // Skip trailing asterisks
+  while (*mask == '*')
+    ++mask;
+  return *mask == 0;
 }
 
 // --------------------------------------------------
@@ -162,15 +242,18 @@ void SplitPathToParts(const UString &path, UStringVector &pathParts)
   if (len == 0)
     return;
   UString name;
-  unsigned prev = 0;
-  for (unsigned i = 0; i < len; i++)
-    if (IsPathSepar(path[i]))
+  const wchar_t *p = path.Ptr();
+  size_t i = 0;
+  do
+    if (IsPathSepar(p[i++]))
     {
-      name.SetFrom(path.Ptr(prev), i - prev);
+      name.SetFrom(p, (unsigned)(i - 1));
       pathParts.Add(name);
-      prev = i + 1;
+      p += i;
+      i = 0;
     }
-  name.SetFrom(path.Ptr(prev), len - prev);
+  while (--len);
+  name.SetFrom(p, (unsigned)i);
   pathParts.Add(name);
 }
 
@@ -185,6 +268,7 @@ void SplitPathToParts_2(const UString &path, UString &dirPrefix, UString &name)
   name = p;
 }
 
+// it allows trailing slash in name: "path1/path2/name/" -> "path1/path2/" and "name/"
 void SplitPathToParts_Smart(const UString &path, UString &dirPrefix, UString &name)
 {
   const wchar_t *start = path;
@@ -214,30 +298,32 @@ UString ExtractFileNameFromPath(const UString &path)
 }
 
 
-bool DoesWildcardMatchName(const UString &mask, const UString &name)
+bool DoesWildcardMatchName(const UString &mask, const UString &name) throw()
 {
   return EnhancedMaskTest(mask, name);
 }
 
-bool DoesNameContainWildcard(const UString &path)
+bool DoesNameContainWildcard(const UString &path) throw()
 {
-  for (unsigned i = 0; i < path.Len(); i++)
+  const wchar_t *p = path.Ptr();
+  unsigned len = path.Len();
+  if (len == 0)
+    return false;
+  do
   {
-    wchar_t c = path[i];
+    const wchar_t c = *p++;
     if (c == '*' || c == '?')
       return true;
   }
+  while (--len);
   return false;
 }
 
 
-// ----------------------------------------------------------'
-// NWildcard
 
 namespace NWildcard {
 
 /*
-
 M = MaskParts.Size();
 N = TestNameParts.Size();
 
@@ -250,20 +336,18 @@ ForDir      rec   M<N   [0, M) ... [N-M-1, N-1)  same as ForBoth-File
 
 ForFile     rec   m<=N  [0, M) ... [N-M, N)      same as ForBoth-File
 ForDir   nonrec         [0, M)                   same as ForBoth-File
-
 */
 
-bool CItem::AreAllAllowed() const
+bool CItem::AreAllAllowed() const throw()
 {
   return ForFile && ForDir && WildcardMatching
       && PathParts.Size() == 1 && PathParts.Front().IsEqualTo("*");
 }
 
-bool CItem::CheckPath(const UStringVector &pathParts, bool isFile) const
+bool CItem::CheckPath(const UStringVector &pathParts, const unsigned numSkips, const bool isFile) const throw()
 {
   if (!isFile && !ForDir)
     return false;
-
   /*
   if (PathParts.IsEmpty())
   {
@@ -276,11 +360,10 @@ bool CItem::CheckPath(const UStringVector &pathParts, bool isFile) const
   }
   */
 
-  int delta = (int)pathParts.Size() - (int)PathParts.Size();
+  const int delta = (int)pathParts.Size() - (int)numSkips - (int)PathParts.Size();
   if (delta < 0)
     return false;
-  int start = 0;
-  int finish = 0;
+  int start = 0, finish = 0;
   
   if (isFile)
   {
@@ -288,7 +371,7 @@ bool CItem::CheckPath(const UStringVector &pathParts, bool isFile) const
     {
       if (Recursive)
         start = delta;
-      else if (delta !=0)
+      else if (delta != 0)
         return false;
     }
     if (!ForFile && delta == 0)
@@ -304,27 +387,20 @@ bool CItem::CheckPath(const UStringVector &pathParts, bool isFile) const
   
   for (int d = start; d <= finish; d++)
   {
-    unsigned i;
-    for (i = 0; i < PathParts.Size(); i++)
+    for (unsigned i = 0;; i++)
     {
-      if (WildcardMatching)
-      {
-        if (!DoesWildcardMatchName(PathParts[i], pathParts[i + (unsigned)d]))
-          break;
-      }
-      else
-      {
-        if (CompareFileNames(PathParts[i], pathParts[i + (unsigned)d]) != 0)
-          break;
-      }
+      if (i == PathParts.Size())
+        return true;
+      if (!(WildcardMatching ?
+          DoesWildcardMatchName         (PathParts[i], pathParts[i + numSkips + (unsigned)d]):
+          AreEqual_FileNamesPure_UString(PathParts[i], pathParts[i + numSkips + (unsigned)d])))
+        break;
     }
-    if (i == PathParts.Size())
-      return true;
   }
   return false;
 }
 
-bool CCensorNode::AreAllAllowed() const
+bool CCensorNode::AreAllAllowed() const throw()
 {
   if (!Name.IsEmpty() ||
       !SubNodes.IsEmpty() ||
@@ -336,44 +412,65 @@ bool CCensorNode::AreAllAllowed() const
 
 int CCensorNode::FindSubNode(const UString &name) const
 {
-  FOR_VECTOR (i, SubNodes)
-    if (CompareFileNames(SubNodes[i].Name, name) == 0)
+  unsigned i = SubNodes.Size();
+  while (i)
+  {
+    --i;
+    if (AreEqual_FileNamesPure_UString
+        // AreEqual_FilePaths_UString
+        (name, SubNodes[i].Name))
       return (int)i;
+  }
   return -1;
+}
+
+CCensorNode& CCensorNode::Find_SubNode_Or_Add_New(const UString &name)
+{
+  const int i = FindSubNode(name);
+  if (i >= 0)
+    return SubNodes[(unsigned)i];
+  // return SubNodes.Add(CCensorNode(name, this));
+  CCensorNode &node = SubNodes.AddNew();
+  node.Parent = this;
+  node.Name = name;
+  return node;
 }
 
 void CCensorNode::AddItemSimple(bool include, CItem &item)
 {
-  CObjectVector<CItem> &items = include ? IncludeItems : ExcludeItems;
-  items.Add(item);
+  (include ? IncludeItems : ExcludeItems).Add(item);
 }
 
-void CCensorNode::AddItem(bool include, CItem &item, int ignoreWildcardIndex)
+static void AddItem_to_Node(CCensorNode *node, bool include, CItem &item, int ignoreWildcardIndex)
 {
-  if (item.PathParts.Size() <= 1)
+  for (;;)
   {
-    if (item.PathParts.Size() != 0 && item.WildcardMatching)
+    if (item.PathParts.Size() <= 1)
     {
-      if (!DoesNameContainWildcard(item.PathParts.Front()))
+      if (item.PathParts.Size() != 0
+          && item.WildcardMatching
+          && !DoesNameContainWildcard(item.PathParts.Front()))
         item.WildcardMatching = false;
+      break;
     }
-    AddItemSimple(include, item);
-    return;
+    {
+      const UString &front = item.PathParts.Front();
+      /*
+      WIN32 doesn't support wildcards in file names
+      if (ignoreWildcardIndex == 0)
+        then we must ignore wildcard in PathParts[0].
+        It's used to ignore "?" in "\\?\" prefix in WIN32 paths.
+      */
+      if (item.WildcardMatching
+          && ignoreWildcardIndex != 0
+          && DoesNameContainWildcard(front))
+        break;
+      node = &node->Find_SubNode_Or_Add_New(front);
+    }
+    item.PathParts.Delete(0);
+    ignoreWildcardIndex--;
   }
-
-  const UString &front = item.PathParts.Front();
-  
-  // WIN32 doesn't support wildcards in file names
-  if (item.WildcardMatching
-      && ignoreWildcardIndex != 0
-      && DoesNameContainWildcard(front))
-  {
-    AddItemSimple(include, item);
-    return;
-  }
-  CCensorNode &subNode = Find_SubNode_Or_Add_New(front);
-  item.PathParts.Delete(0);
-  subNode.AddItem(include, item, ignoreWildcardIndex - 1);
+  node->AddItemSimple(include, item);
 }
 
 /*
@@ -389,7 +486,7 @@ void CCensorNode::AddItem(bool include, const UString &path, const CCensorPathPr
 }
 */
 
-bool CCensorNode::NeedCheckSubDirs() const
+bool CCensorNode::NeedCheckSubDirs() const throw()
 {
   FOR_VECTOR (i, IncludeItems)
   {
@@ -400,9 +497,9 @@ bool CCensorNode::NeedCheckSubDirs() const
   return false;
 }
 
-bool CCensorNode::AreThereIncludeItems() const
+bool CCensorNode::AreThereIncludeItems() const throw()
 {
-  if (IncludeItems.Size() > 0)
+  if (IncludeItems.Size())
     return true;
   FOR_VECTOR (i, SubNodes)
     if (SubNodes[i].AreThereIncludeItems())
@@ -410,34 +507,32 @@ bool CCensorNode::AreThereIncludeItems() const
   return false;
 }
 
-bool CCensorNode::CheckPathCurrent(bool include, const UStringVector &pathParts, bool isFile) const
+bool CCensorNode::CheckPathCurrent(const bool include,
+    const UStringVector &pathParts, const unsigned numSkips, const bool isFile) const throw()
 {
   const CObjectVector<CItem> &items = include ? IncludeItems : ExcludeItems;
   FOR_VECTOR (i, items)
-    if (items[i].CheckPath(pathParts, isFile))
+    if (items[i].CheckPath(pathParts, numSkips, isFile))
       return true;
   return false;
 }
 
-bool CCensorNode::CheckPathVect(const UStringVector &pathParts, bool isFile, bool &include) const
+bool CCensorNode::CheckPathVect(const UStringVector &pathParts,
+    const unsigned numSkips, const bool isFile, bool &include) const throw()
 {
-  if (CheckPathCurrent(false, pathParts, isFile))
+  if (CheckPathCurrent(false, pathParts, numSkips, isFile))
   {
     include = false;
     return true;
   }
-  if (pathParts.Size() > 1)
+  if (pathParts.Size() - numSkips > 1)
   {
-    int index = FindSubNode(pathParts.Front());
+    const int index = FindSubNode(pathParts[numSkips]);
     if (index >= 0)
-    {
-      UStringVector pathParts2 = pathParts;
-      pathParts2.Delete(0);
-      if (SubNodes[(unsigned)index].CheckPathVect(pathParts2, isFile, include))
+      if (SubNodes[(unsigned)index].CheckPathVect(pathParts, numSkips + 1, isFile, include))
         return true;
-    }
   }
-  bool finded = CheckPathCurrent(true, pathParts, isFile);
+  const bool finded = CheckPathCurrent(true, pathParts, numSkips, isFile);
   include = finded; // if (!finded), then (true) is allowed also
   return finded;
 }
@@ -474,9 +569,11 @@ bool CCensorNode::CheckPath(bool isAltStream, const UString &path, bool isFile) 
 }
 */
 
-bool CCensorNode::CheckPathToRoot_Change(bool include, UStringVector &pathParts, bool isFile) const
+bool CCensorNode::CheckPathToRoot_Change(const bool include,
+    UStringVector &pathParts, const bool isFile) const
 {
-  if (CheckPathCurrent(include, pathParts, isFile))
+  const unsigned numSkips = 0;
+  if (CheckPathCurrent(include, pathParts, numSkips, isFile))
     return true;
   if (!Parent)
     return false;
@@ -484,9 +581,11 @@ bool CCensorNode::CheckPathToRoot_Change(bool include, UStringVector &pathParts,
   return Parent->CheckPathToRoot_Change(include, pathParts, isFile);
 }
 
-bool CCensorNode::CheckPathToRoot(bool include, const UStringVector &pathParts, bool isFile) const
+bool CCensorNode::CheckPathToRoot(const bool include,
+    const UStringVector &pathParts, const bool isFile) const
 {
-  if (CheckPathCurrent(include, pathParts, isFile))
+  const unsigned numSkips = 0;
+  if (CheckPathCurrent(include, pathParts, numSkips, isFile))
     return true;
   if (!Parent)
     return false;
@@ -515,17 +614,9 @@ void CCensorNode::ExtendExclude(const CCensorNode &fromNodes)
   }
 }
 
-int CCensor::FindPairForPrefix(const UString &prefix) const
-{
-  FOR_VECTOR (i, Pairs)
-    if (CompareFileNames(Pairs[i].Prefix, prefix) == 0)
-      return (int)i;
-  return -1;
-}
-
 #ifdef _WIN32
 
-bool IsDriveColonName(const wchar_t *s)
+bool IsDriveColonName(const wchar_t *s) throw()
 {
   unsigned c = s[0];
   c |= 0x20;
@@ -533,7 +624,7 @@ bool IsDriveColonName(const wchar_t *s)
   return c <= (unsigned)('z' - 'a') && s[1] == ':' && s[2] == 0;
 }
 
-unsigned GetNumPrefixParts_if_DrivePath(UStringVector &pathParts)
+unsigned GetNumPrefixParts_if_DrivePath(UStringVector &pathParts) throw()
 {
   if (pathParts.IsEmpty())
     return 0;
@@ -554,7 +645,7 @@ unsigned GetNumPrefixParts_if_DrivePath(UStringVector &pathParts)
 
 #endif
 
-static unsigned GetNumPrefixParts(const UStringVector &pathParts)
+static unsigned GetNumPrefixParts(const UStringVector &pathParts) throw()
 {
   if (pathParts.IsEmpty())
     return 0;
@@ -604,54 +695,42 @@ static unsigned GetNumPrefixParts(const UStringVector &pathParts)
   #endif
 }
 
-void CCensor::AddItem(ECensorPathMode pathMode, bool include, const UString &path,
-    const CCensorPathProps &props)
+
+void CCensor::AddItem(const ECensorPathMode pathMode, const bool include,
+    const UString &path, const CCensorPathProps &props)
 {
   if (path.IsEmpty())
     throw "Empty file path";
 
-  UStringVector pathParts;
+  CItem item;
+  item.ForDir = true;
+  item.ForFile = true;
+  item.Recursive = props.Recursive;
+  item.WildcardMatching = props.WildcardMatching;
+  UStringVector &pathParts = item.PathParts;
   SplitPathToParts(path, pathParts);
-
-  CCensorPathProps props2 = props;
-
-  bool forFile = true;
-  bool forDir = true;
-  const UString &back = pathParts.Back();
-  if (back.IsEmpty())
   {
-    // we have tail path separator. So it's directory.
-    // we delete tail path separator here even for "\" and "c:\"
-    forFile = false;
-    pathParts.DeleteBack();
-  }
-  else
-  {
-    if (props.MarkMode == kMark_StrictFile
+    const UString &back = pathParts.Back();
+    if (back.IsEmpty())
+    {
+      // we have tail path separator. So it's directory.
+      // we delete tail path separator here even for "\" and "c:\"
+      item.ForFile = false;
+      pathParts.DeleteBack();
+    }
+    else
+    {
+      if (props.MarkMode == kMark_StrictFile
         || (props.MarkMode == kMark_StrictFile_IfWildcard
             && DoesNameContainWildcard(back)))
-      forDir = false;
+        item.ForDir = false;
+    }
   }
-
-  
   UString prefix;
-  
-  int ignoreWildcardIndex = -1;
-
-  // #ifdef _WIN32
-  // we ignore "?" wildcard in "\\?\" prefix.
-  if (pathParts.Size() >= 3
-      && pathParts[0].IsEmpty()
-      && pathParts[1].IsEmpty()
-      && pathParts[2].IsEqualTo("?"))
-    ignoreWildcardIndex = 2;
-  // #endif
 
   if (pathMode != k_AbsPath)
   {
     // detection of the number of Skip Parts for prefix
-    ignoreWildcardIndex = -1;
-
     const unsigned numPrefixParts = GetNumPrefixParts(pathParts);
     unsigned numSkipParts = numPrefixParts;
 
@@ -662,20 +741,18 @@ void CCensor::AddItem(ECensorPathMode pathMode, bool include, const UString &pat
         numSkipParts = pathParts.Size() - 1;
     }
     {
-      int dotsIndex = -1;
-      for (unsigned i = numPrefixParts; i < pathParts.Size(); i++)
+      unsigned i = pathParts.Size();
+      while (i > numPrefixParts)
       {
-        const UString &part = pathParts[i];
-        if (part.IsEqualTo("..") || part.IsEqualTo("."))
-          dotsIndex = (int)i;
-      }
-
-      if (dotsIndex >= 0)
-      {
-        if (dotsIndex == (int)pathParts.Size() - 1)
-          numSkipParts = pathParts.Size();
-        else
+        const UString &part = pathParts[--i];
+        if (part.Len() <= 2 && part[0] == '.'
+            && (part[1] == 0 || part[1] == '.'))
+        {
           numSkipParts = pathParts.Size() - 1;
+          if (i == numSkipParts)
+            numSkipParts = pathParts.Size();
+          break;
+        }
       }
     }
 
@@ -685,9 +762,10 @@ void CCensor::AddItem(ECensorPathMode pathMode, bool include, const UString &pat
       {
         const UString &front = pathParts.Front();
         // WIN32 doesn't support wildcards in file names
-        if (props.WildcardMatching)
-          if (i >= numPrefixParts && DoesNameContainWildcard(front))
-            break;
+        if (props.WildcardMatching
+            && i >= numPrefixParts
+            && DoesNameContainWildcard(front))
+          break;
         prefix += front;
         prefix.Add_PathSepar();
       }
@@ -695,27 +773,43 @@ void CCensor::AddItem(ECensorPathMode pathMode, bool include, const UString &pat
     }
   }
 
-  int index = FindPairForPrefix(prefix);
-  if (index < 0)
-  {
-    index = (int)Pairs.Size();
-    Pairs.AddNew().Prefix = prefix;
-  }
+  // Find Prefix
+  unsigned index = Pairs.Size();
+  do
+    if (index == 0)
+    {
+      index = Pairs.Size();
+      Pairs.AddNew().Prefix = prefix;
+      break;
+    }
+  while (!AreEqual_FilePaths_UString(prefix, Pairs[--index].Prefix));
 
-  if (pathMode != k_AbsPath)
+  int ignoreWildcardIndex = -1;
+
+  if (pathMode == k_AbsPath)
+  {
+    // #ifdef _WIN32
+    // we ignore "?" wildcard in "\\?\" prefix.
+    if (pathParts.Size() >= 3
+        && pathParts[0].IsEmpty()
+        && pathParts[1].IsEmpty()
+        && pathParts[2].IsEqualTo("?"))
+      ignoreWildcardIndex = 2;
+    // #endif
+  }
+  else
   {
     if (pathParts.IsEmpty() || (pathParts.Size() == 1 && pathParts[0].IsEmpty()))
     {
       // we create universal item, if we skip all parts as prefix (like \ or L:\ )
       pathParts.Clear();
       pathParts.Add(UString("*"));
-      forFile = true;
-      forDir = true;
-      props2.WildcardMatching = true;
-      props2.Recursive = false;
+      item.ForFile = true;
+      item.ForDir = true;
+      item.WildcardMatching = true;
+      item.Recursive = false;
     }
   }
-
   /*
   // not possible now
   if (!forDir && !forFile)
@@ -726,14 +820,7 @@ void CCensor::AddItem(ECensorPathMode pathMode, bool include, const UString &pat
     // return; // for debug : ignore item (don't create Item)
   }
   */
-
-  CItem item;
-  item.PathParts = pathParts;
-  item.ForDir = forDir;
-  item.ForFile = forFile;
-  item.Recursive = props2.Recursive;
-  item.WildcardMatching = props2.WildcardMatching;
-  Pairs[(unsigned)index].Head.AddItem(include, item, ignoreWildcardIndex);
+  AddItem_to_Node(&Pairs[index].Head, include, item, ignoreWildcardIndex);
 }
 
 /*
@@ -756,21 +843,24 @@ bool CCensor::CheckPath(bool isAltStream, const UString &path, bool isFile) cons
 
 void CCensor::ExtendExclude()
 {
-  unsigned i;
-  for (i = 0; i < Pairs.Size(); i++)
-    if (Pairs[i].Prefix.IsEmpty())
-      break;
-  if (i == Pairs.Size())
-    return;
-  unsigned index = i;
-  for (i = 0; i < Pairs.Size(); i++)
-    if (index != i)
-      Pairs[i].Head.ExtendExclude(Pairs[index].Head);
+  FOR_VECTOR (i, Pairs)
+  {
+    const CPair &pair = Pairs[i];
+    if (pair.Prefix.IsEmpty())
+    {
+      FOR_VECTOR (k, Pairs)
+      {
+        if (k != i)
+          Pairs[k].Head.ExtendExclude(pair.Head);
+      }
+      return;
+    }
+  }
 }
 
-void CCensor::AddPathsToCensor(ECensorPathMode censorPathMode)
+void CCensor::AddPathsToCensor(const ECensorPathMode censorPathMode)
 {
-  FOR_VECTOR(i, CensorPaths)
+  FOR_VECTOR (i, CensorPaths)
   {
     const CCensorPath &cp = CensorPaths[i];
     AddItem(censorPathMode, cp.Include, cp.Path, cp.Props);
@@ -778,10 +868,35 @@ void CCensor::AddPathsToCensor(ECensorPathMode censorPathMode)
   CensorPaths.Clear();
 }
 
-void CCensor::AddPreItem(bool include, const UString &path, const CCensorPathProps &props)
+void CCensor::AddPreItem(const bool include, const UString &path, const CCensorPathProps &props)
 {
   CCensorPath &cp = CensorPaths.AddNew();
   cp.Path = path;
+
+  if (RemoveDuplicateSeparators)
+  {
+    // we remove duplicated path separators
+    UString &s = cp.Path;
+    wchar_t *src = s.GetBuf();
+    // #ifdef _WIN32
+    // we skip "\\" prefix:
+    if ( IS_PATH_SEPAR(src[0]) &&
+         IS_PATH_SEPAR(src[1]) &&
+        !IS_PATH_SEPAR(src[2]))
+      src += 2;
+    // #endif
+    wchar_t *dest = src;
+    for (;;)
+    {
+      wchar_t c = *src++;
+      if (c == 0)
+        break;
+      if (IS_PATH_SEPAR(c) && IS_PATH_SEPAR(*src))
+        continue;
+      *dest++ = c;
+    }
+    s.ReleaseBuf_SetEnd((unsigned)(size_t)(dest - s.GetBuf()));
+  }
   cp.Include = include;
   cp.Props = props;
 }

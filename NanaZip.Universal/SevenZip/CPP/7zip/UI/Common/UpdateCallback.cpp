@@ -319,7 +319,7 @@ static UString GetRelativePath(const UString &to, const UString &from, bool isWS
     if (i + 1 >= partsFrom.Size() ||
         i + 1 >= partsTo.Size())
       break;
-    if (CompareFileNames(partsFrom[i], partsTo[i]) != 0)
+    if (!AreEqual_FilePaths_UString(partsFrom[i], partsTo[i]))
       break;
   }
 

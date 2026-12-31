@@ -106,7 +106,7 @@ HRESULT CUpdateCallbackConsole::OpenResult(
         if (level != 0)
         {
           _so->NormalizePrint_UString_Path(arc.Path);
-          *_so << arc.Path << endl;
+          *_so << endl;
         }
       }
       
@@ -366,7 +366,7 @@ HRESULT CUpdateCallbackConsole::WriteSfx(const wchar_t *name, UInt64 size)
   if (_so)
   {
     *_so << "Write SFX: ";
-    *_so << name;
+    _so->NormalizePrint_wstr_Path(name);
     AString s (" : ");
     PrintSize_bytes_Smart(s, size);
     *_so << s << endl;
@@ -418,13 +418,9 @@ HRESULT CUpdateCallbackConsole::MoveArc_Start(
   {
     ClosePercents_for_so();
     *_so << "Temporary archive moving:" << endl;
-    _tempU = srcTempPath;
-    _so->Normalize_UString_Path(_tempU);
-    _so->PrintUString(_tempU, _tempA);
+    _so->NormalizePrint_UString_Path(srcTempPath, _tempU, _tempA);
     *_so << endl;
-    _tempU = destFinalPath;
-    _so->Normalize_UString_Path(_tempU);
-    _so->PrintUString(_tempU, _tempA);
+    _so->NormalizePrint_UString_Path(destFinalPath, _tempU, _tempA);
     *_so << endl;
   }
 #else
@@ -506,8 +502,7 @@ HRESULT CUpdateCallbackConsole::DeletingAfterArchiving(const FString &path, bool
         _tempA.Add_Space();
         *_so << _tempA;
         _tempU = fs2us(path);
-        _so->Normalize_UString_Path(_tempU);
-        _so->PrintUString(_tempU, _tempA);
+        _so->Print_UString_Path_Normalize_inPlace(_tempU, _tempA);
         *_so << endl;
         if (NeedFlush)
           _so->Flush();
@@ -643,9 +638,8 @@ HRESULT CCallbackConsoleBase::PrintProgress(const wchar_t *name, bool isDir, con
       _tempU = name;
       if (isDir)
         NWindows::NFile::NName::NormalizeDirPathPrefix(_tempU);
-      _so->Normalize_UString_Path(_tempU);
     }
-    _so->PrintUString(_tempU, _tempA);
+    _so->Print_UString_Path_Normalize_inPlace(_tempU, _tempA);
     *_so << endl;
     if (NeedFlush)
       _so->Flush();

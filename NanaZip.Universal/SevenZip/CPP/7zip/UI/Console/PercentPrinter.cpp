@@ -145,8 +145,7 @@ void CPercentPrinter::Print()
     _s.Add_Space();
 
     _tempU = FileName;
-    _so->Normalize_UString_Path(_tempU);
-    _so->Convert_UString_to_AString(_tempU, _temp);
+    _so->Convert_UString_Path_to_AString_Normalize_inPlace(_tempU, _temp);
     if (_s.Len() + _temp.Len() > MaxLen)
     {
       unsigned len = FileName.Len();
@@ -159,8 +158,7 @@ void CPercentPrinter::Print()
         _tempU = FileName;
         _tempU.Delete(len / 2, _tempU.Len() - len);
         _tempU.Insert(len / 2, L" . ");
-        _so->Normalize_UString_Path(_tempU);
-        _so->Convert_UString_to_AString(_tempU, _temp);
+        _so->Convert_UString_Path_to_AString_Normalize_inPlace(_tempU, _temp);
         if (_s.Len() + _temp.Len() <= MaxLen)
           break;
       }

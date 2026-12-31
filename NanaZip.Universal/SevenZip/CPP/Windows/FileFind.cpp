@@ -1037,6 +1037,12 @@ bool MyGetLogicalDriveStrings(CObjectVector<FString> &driveStrings)
 
 // ---------- POSIX ----------
 
+/*
+stat("dir")   : follows the symlink
+stat("dir/")  : follows the symlink
+lstat("dir/") : follows the symlink : it works as ("dir/.")
+lstat("dir")  : does not follow the symlink (S_IFLNK).
+*/
 static int MY_lstat(CFSTR path, struct stat *st, bool followLink)
 {
   memset(st, 0, sizeof(*st));

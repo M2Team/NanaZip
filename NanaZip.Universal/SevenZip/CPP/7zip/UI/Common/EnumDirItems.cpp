@@ -384,23 +384,15 @@ HRESULT CDirItems::EnumerateDir(int phyParent, int logParent, const FString &phy
 }
 
 
+#define FOLLOW_LINK_PARAM , (!SymLinks)
+#define FOLLOW_LINK_PARAM2 , (!dirItems.SymLinks)
+
 /*
 EnumerateItems2()
   const FStringVector &filePaths - are path without tail slashes.
   All dir prefixes of filePaths will be not stores in logical paths
 fix it: we can scan AltStream also.
 */
-
-#ifdef _WIN32
-// #define FOLLOW_LINK_PARAM
-// #define FOLLOW_LINK_PARAM2
-#define FOLLOW_LINK_PARAM , (!SymLinks)
-#define FOLLOW_LINK_PARAM2 , (!dirItems.SymLinks)
-#else
-#define FOLLOW_LINK_PARAM , (!SymLinks)
-#define FOLLOW_LINK_PARAM2 , (!dirItems.SymLinks)
-#endif
-
 HRESULT CDirItems::EnumerateItems2(
     const FString &phyPrefix,
     const UString &logPrefix,
@@ -622,7 +614,7 @@ static HRESULT EnumerateForItem(
   #endif // _WIN32
   #endif // !defined(UNDER_CE)
 
-  // check the path in inlcude rules
+  // check the path in include rules
   if (curNode.CheckPathToRoot(true, newParts, !fi.IsDir()))
   {
     #if !defined(UNDER_CE)
@@ -881,21 +873,18 @@ static HRESULT EnumerateDirItems(
           continue;
         }
 
-        /*
         #ifdef _WIN32
-          #define MY_ERROR_IS_DIR     ERROR_FILE_NOT_FOUND
-          #define MY_ERROR_NOT_DIR    DI_DEFAULT_ERROR
+          #define MY_ERROR_IS_DIR   ERROR_FILE_NOT_FOUND
+          #define MY_ERROR_NOT_DIR  ERROR_DIRECTORY // ERROR_PATH_NOT_FOUND
         #else
-          #define MY_ERROR_IS_DIR     EISDIR
-          #define MY_ERROR_NOT_DIR    ENOTDIR
+          #define MY_ERROR_IS_DIR   EISDIR
+          #define MY_ERROR_NOT_DIR  ENOTDIR
         #endif
-        */
 
         const bool isDir = fi.IsDir();
         if (isDir ? !item.ForDir : !item.ForFile)
         {
-          // RINOK(dirItems.AddError(fullPath, isDir ? MY_ERROR_IS_DIR: MY_ERROR_NOT_DIR));
-          RINOK(dirItems.AddError(fullPath, DI_DEFAULT_ERROR))
+          RINOK(dirItems.AddError(fullPath, isDir ? MY_ERROR_IS_DIR: MY_ERROR_NOT_DIR))
           continue;
         }
         {
@@ -952,8 +941,8 @@ static HRESULT EnumerateDirItems(
           continue;
 
         UStringVector newParts;
-        const NWildcard::CCensorNode *nextNode = NULL;
-        int index = curNode.FindSubNode(name);
+        const NWildcard::CCensorNode *nextNode;
+        const int index = curNode.FindSubNode(name);
         if (index >= 0)
         {
           for (int t = (int)needEnterVector.Size(); t <= index; t++)
@@ -981,68 +970,69 @@ static HRESULT EnumerateDirItems(
             }
           }
          #endif
-          nextNode = &curNode;
           newParts.Add(name); // don't change it to fi.Name. It's for shortnames support
+          nextNode = &curNode;
         }
 
         RINOK(EnumerateDirItems_Spec(*nextNode, phyParent, logParent, fi.Name, phyPrefix,
             newParts, dirItems, true))
-      }
+      } // curNode.IncludeItems[] loop end
 
+      
+      
       for (i = 0; i < curNode.SubNodes.Size(); i++)
       {
         if (i < needEnterVector.Size())
           if (!needEnterVector[i])
             continue;
         const NWildcard::CCensorNode &nextNode = curNode.SubNodes[i];
-        FString fullPath = phyPrefix + us2fs(nextNode.Name);
+        if (!nextNode.AreThereIncludeItems())
+          continue;
         NFind::CFileInfo fi;
         
-        if (nextNode.Name.IsEmpty())
+        if (!nextNode.Name.IsEmpty())
         {
-          if (phyPrefix.IsEmpty())
-            fullPath = CHAR_PATH_SEPARATOR;
-        }
-      #ifdef _WIN32
-        else if(phyPrefix.IsEmpty()
-            || (phyPrefix.Len() == NName::kSuperPathPrefixSize
-                && IsSuperPath(phyPrefix)))
-        {
-          if (NWildcard::IsDriveColonName(nextNode.Name))
-            fullPath.Add_PathSepar();
-        }
-      #endif
-
-        // we don't want to call fi.Find() for root folder or virtual folder
-        if ((phyPrefix.IsEmpty() && nextNode.Name.IsEmpty())
-            #if defined(_WIN32) && !defined(UNDER_CE)
-            || IsVirtualFsFolder(phyPrefix, nextNode.Name)
-            #endif
-            )
-        {
-          fi.SetAsDir();
-          fi.Name = us2fs(nextNode.Name);
-        }
-        else
-        {
-          if (!FindFile_KeepDots(fi, fullPath  FOLLOW_LINK_PARAM2))
+#if defined(_WIN32) && !defined(UNDER_CE)
+          // we don't want error messages for virtual paths in Windows.
+          if (!IsVirtualFsFolder(phyPrefix, nextNode.Name))
+#endif
           {
-            if (!nextNode.AreThereIncludeItems())
-              continue;
-            RINOK(dirItems.AddError(fullPath))
-            continue;
-          }
+            FString fullPath = phyPrefix + us2fs(nextNode.Name);
+#if defined(_WIN32) && !defined(UNDER_CE)
+            if ((phyPrefix.IsEmpty()
+                  || (phyPrefix.Len() == NName::kSuperPathPrefixSize
+                      && IsSuperPath(phyPrefix)))
+                && NWildcard::IsDriveColonName(nextNode.Name))
+              fullPath.Add_PathSepar();
+#endif
+            /* We call FindFile() to obtain the filename with actual character casing in Windows.
+               v26.07 : we use (followLink = true) instead of FOLLOW_LINK_PARAM2.
+                  and if (fullPath) is symlink, we get CFileInfo of target even in SymLinks mode.
+               In case of error : we show error message, and we process subitems of nextNode.
+               So we can get error message for nextNode.Name, and error messages for subitems of nextNode.
+            */
+            if (!FindFile_KeepDots(fi, fullPath, true /* FOLLOW_LINK_PARAM2 */))
+            {
+              // file/folder doesn't exist, or non-resolved symlink, or virtual folder.
+              RINOK(dirItems.AddError(fullPath))
+              fi.Name.Empty();
+              // continue; // optional : stop processing of nextNode
+            }
+            else if (!fi.IsDir())
+            {
+              RINOK(dirItems.AddError(fullPath, MY_ERROR_NOT_DIR))
+              fi.Name.Empty();
+              // continue; // optional : stop processing of nextNode
+            }
+          } // end of (!IsVirtualFsFolder())
+          
+          if (fi.Name.IsEmpty())
+            fi.Name = us2fs(nextNode.Name);
+        } // end of (!nextNode.Name.IsEmpty())
         
-          if (!fi.IsDir())
-          {
-            RINOK(dirItems.AddError(fullPath, DI_DEFAULT_ERROR))
-            continue;
-          }
-        }
-
         RINOK(EnumerateDirItems_Spec(nextNode, phyParent, logParent, fi.Name, phyPrefix,
-            UStringVector(), dirItems, false))
-      }
+            UStringVector(), dirItems, false)) // enterToSubFolders
+      } // (curNode.SubNodes[]) loop end
 
       return S_OK;
     }
@@ -1517,10 +1507,10 @@ HRESULT EnumerateDirItemsAndSort(
 
   for (i = 0; i < indices.Size(); i++)
   {
-    unsigned index = indices[i];
+    const unsigned index = indices[i];
     sortedPaths.AddInReserved(fs2us(paths[index]));
     sortedFullPaths.AddInReserved(fullPaths[index]);
-    if (i > 0 && CompareFileNames(sortedFullPaths[i], sortedFullPaths[i - 1]) == 0)
+    if (i && AreEqual_FilePaths_UString(sortedFullPaths[i], sortedFullPaths[i - 1]))
       throw CMessagePathException("Duplicate archive path:", sortedFullPaths[i]);
   }
 
@@ -1616,22 +1606,16 @@ void ConvertToLongNames(NWildcard::CCensor &censor)
 #endif
 
 
-CMessagePathException::CMessagePathException(const char *a, const wchar_t *u)
+CMessagePathException::CMessagePathException(const char *message, const wchar_t *path)
 {
-  (*this) += a;
-  if (u)
-  {
-    Add_LF();
-    (*this) += u;
-  }
+  Message = message;
+  if (path)
+    Path = path;
 }
 
-CMessagePathException::CMessagePathException(const wchar_t *a, const wchar_t *u)
+CMessagePathException::CMessagePathException(const wchar_t *message, const wchar_t *path)
 {
-  (*this) += a;
-  if (u)
-  {
-    Add_LF();
-    (*this) += u;
-  }
+  Message = message;
+  if (path)
+    Path = path;
 }

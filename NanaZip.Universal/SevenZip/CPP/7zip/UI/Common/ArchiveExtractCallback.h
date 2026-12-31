@@ -564,7 +564,7 @@ private:
 public:
   HRESULT CreateHardLink2(const FString &newFilePath,
       const FString &existFilePath, bool &link_was_Created) const;
-  HRESULT DeleteLinkFileAlways_or_RemoveEmptyDir(const FString &path, bool checkThatFileIsEmpty) const;
+  HRESULT DeletePlaceholderFile(const FString &path, bool &thereWasError) const;
   HRESULT PrepareHardLinks(const CRecordVector<UInt32> *realIndices);  // NULL means all items
 #endif
 

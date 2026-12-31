@@ -172,11 +172,22 @@ Main USE CASES with UTF-8 <-> UTF-16 conversions:
 
 */
 
-// zero char is not allowed in (src) buf
-bool Convert_UTF8_Buf_To_Unicode(const char *src, size_t srcSize, UString &dest, unsigned flags = 0);
+/*
+  (dest == NULL) is allowesd
+  It does not stop at the null character in the buffer (src).
+  It uses (g_UTF8_To_Unicode_Flags)
+  returns: number of output (wchar_t) characters
+    (returned_value <= srcLen)
+*/
+size_t Convert_UTF8_Buf_To_Unicode_Buf(const char *src, size_t srcLen, wchar_t *dest) throw();
 
-bool ConvertUTF8ToUnicode_Flags(const AString &src, UString &dest, unsigned flags = 0);
+// zero char is not allowed in (src) buffer
+bool Convert_UTF8_Buf_To_Unicode_UString_flags(const char *src, size_t srcSize, UString &dest, unsigned flags = 0);
+
+// bool ConvertUTF8ToUnicode_Flags(const AString &src, UString &dest, unsigned flags = 0);
 bool ConvertUTF8ToUnicode(const AString &src, UString &dest);
+
+void Utf8_NormalizeLine_for_Console(AString &dest) throw();
 
 #define Z7_UTF_FLAG_TO_UTF8_SURROGATE_ERROR    (1 << 8)
 #define Z7_UTF_FLAG_TO_UTF8_EXTRACT_BMP_ESCAPE (1 << 9)

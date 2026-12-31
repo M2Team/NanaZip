@@ -42,7 +42,7 @@ using namespace NWindows;
 using namespace NFile;
 using namespace NDir;
 
-static const char * const kCantAutoRename = "Cannot create file with auto name";
+static const char * const kCantAutoRename = "Cannot generate a filename for automatic renaming";
 static const char * const kCantRenameFile = "Cannot rename existing file";
 static const char * const kCantDeleteOutputFile = "Cannot delete output file";
 static const char * const kCantDeleteOutputDir = "Cannot delete output folder";
@@ -55,8 +55,8 @@ static const char * const kCantSetFileLen = "Cannot set length for output file";
 static const char * const kCantCreateHardLink = "Cannot create hard link";
 static const char * const kCantCreateSymLink = "Cannot create symbolic link";
 static const char * const k_HardLink_to_SymLink_Ignored = "Hard link to symbolic link was ignored";
-static const char * const k_CantDelete_File_for_SymLink = "Cannot delete file for symbolic link creation";
-static const char * const k_CantDelete_Dir_for_SymLink = "Cannot delete directory for symbolic link creation";
+static const char * const k_CantDelete_File_for_Link = "Cannot delete the placeholder file for creating a link file";
+// static const char * const k_CantDelete_Dir_for_SymLink = "Cannot to delete the directory for creating a link file";
 #endif
 
 static const unsigned k_LinkDataSize_LIMIT = 1 << 12;
@@ -1244,36 +1244,52 @@ void CArchiveExtractCallback::CreateFolders()
 
 
 /*
-  CheckExistFile(fullProcessedPath)
-    it can change: fullProcessedPath, _isRenamed, _overwriteMode
-  (needExit = true) means that we must exit GetStream() even for S_OK result.
+CheckExistFile(fullProcessedPath, needExit)
+in:
+  fullProcessedPath : suggested file path on the disk.
+  _overwriteMode
+out:
+  (needExit == true)  : caller must stop processing of current file, and skip it.
+  (needExit == false) : caller must continue processing of current file,
+      and it's expected that there is no file/dir of the (fullProcessedPath) path after function call.
+  fullProcessedPath : final file path on the disk for further opening.
+  _overwriteMode can be changed, if (_overwriteMode == NExtract::NOverwriteMode::kAsk) in input
+  if (_overwriteMode == kOverwrite or kAsk)
+      function could delete existing file or empty dir of (fullProcessedPath).
+  if (_overwriteMode == kRename)
+      _isRenamed can be changed to (_isRenamed == true),
+      if (fullProcessedPath) was changed to generated  auto-name.
+  if (_overwriteMode == kRenameExisting)
+      function could move existing file (fullProcessedPath) or directory
+      to another generated auto-name.
+  function can change also if (fullProcessedPath) is AltStream path:
+    _altStream_NeedRestore_AttribVal
+    _altStream_NeedRestore_Attrib_for_parentFsPath
 */
-
 HRESULT CArchiveExtractCallback::CheckExistFile(FString &fullProcessedPath, bool &needExit)
 {
   needExit = true; // it was set already before
-
   NFind::CFileInfo fileInfo;
-
-  if (fileInfo.Find(fullProcessedPath))
+  if (fileInfo.Find(fullProcessedPath)) // (followLink = false) is default mode
   {
     if (_overwriteMode == NExtract::NOverwriteMode::kSkip)
       return S_OK;
-    
-    if (_overwriteMode == NExtract::NOverwriteMode::kAsk)
+      
+    bool need_Delete = true;
+    unsigned num_Ask_Iterations = 3;
+    while (_overwriteMode == NExtract::NOverwriteMode::kAsk)
     {
       const int slashPos = fullProcessedPath.ReverseFind_PathSepar();
-      const FString realFullProcessedPath = fullProcessedPath.Left((unsigned)(slashPos + 1)) + fileInfo.Name;
-  
-      /* (fileInfo) can be symbolic link.
-         we can show final file properties here. */
-
+      const FString realPath = fullProcessedPath.Left((unsigned)(slashPos + 1)) + fileInfo.Name;
+      // (fileInfo) can be symbolic link. We can show final file properties here.
       FILETIME ft1;
       FiTime_To_FILETIME(fileInfo.MTime, ft1);
-
-      Int32 overwriteResult;
+      Int32 overwriteResult = NOverwriteAnswer::kCancel;
       RINOK(_extractCallback2->AskOverwrite(
-          fs2us(realFullProcessedPath), &ft1, &fileInfo.Size, _item.Path,
+          fs2us(realPath),
+          &ft1,
+          fileInfo.IsDir() ? NULL : &fileInfo.Size,
+          _item.Path,
           _fi.MTime.Def ? &_fi.MTime.FT : NULL,
           _curSize_Defined ? &_curSize : NULL,
           &overwriteResult))
@@ -1287,7 +1303,6 @@ HRESULT CArchiveExtractCallback::CheckExistFile(FString &fullProcessedPath, bool
         case NOverwriteAnswer::kNoToAll:
           _overwriteMode = NExtract::NOverwriteMode::kSkip;
           return S_OK;
-    
         case NOverwriteAnswer::kYes:
           break;
         case NOverwriteAnswer::kYesToAll:
@@ -1299,57 +1314,70 @@ HRESULT CArchiveExtractCallback::CheckExistFile(FString &fullProcessedPath, bool
         default:
           return E_FAIL;
       }
-    } // NExtract::NOverwriteMode::kAsk
+
+      if (_overwriteMode != NExtract::NOverwriteMode::kOverwrite &&
+          _overwriteMode != NExtract::NOverwriteMode::kAsk)
+        break;
+
+      const UInt64 size = fileInfo.Size;
+      const CFiTime mtime = fileInfo.MTime;
+      const bool isDir = fileInfo.IsDir();
+      need_Delete = fileInfo.Find(fullProcessedPath);
+      if (!need_Delete)
+        break;
+      if (fileInfo.IsDir() == isDir)
+      if (isDir || (fileInfo.Size == size &&
+            Compare_FiTime(&fileInfo.MTime, &mtime) == 0))
+        break;
+      if (--num_Ask_Iterations == 0)
+      {
+        /* if (_overwriteMode != NExtract::NOverwriteMode::kOverwrite)
+             RINOK(SendMessageError("file content was changed", fullProcessedPath)) */
+        // we exit from kAsk loop, ignoring the fact that file was changed.
+        break;
+      }
+    } // end of kAsk loop
 
     if (_overwriteMode == NExtract::NOverwriteMode::kRename)
     {
       if (!AutoRenamePath(fullProcessedPath))
-      {
-        RINOK(SendMessageError(kCantAutoRename, fullProcessedPath))
-        return E_FAIL;
-      }
+        return SendMessageError(kCantAutoRename, fullProcessedPath);
       _isRenamed = true;
     }
     else if (_overwriteMode == NExtract::NOverwriteMode::kRenameExisting)
     {
-      FString existPath (fullProcessedPath);
-      if (!AutoRenamePath(existPath))
-      {
-        RINOK(SendMessageError(kCantAutoRename, fullProcessedPath))
-        return E_FAIL;
-      }
-      // MyMoveFile can rename folders. So it's OK to use it for folders too
-      if (!MyMoveFile(fullProcessedPath, existPath))
-      {
-        RINOK(SendMessageError2_with_LastError(kCantRenameFile, existPath, fullProcessedPath))
-        return E_FAIL;
-      }
+      FString newPath (fullProcessedPath);
+      if (!AutoRenamePath(newPath))
+        return SendMessageError(kCantAutoRename, fullProcessedPath);
+      // MyMoveFile can rename directories and files.
+      if (!MyMoveFile(fullProcessedPath, newPath))
+        return SendMessageError2_with_LastError(kCantRenameFile, fullProcessedPath, newPath);
     }
-    else // not Rename*
+    else if (need_Delete)
     {
+      // _overwriteMode is not *rename* mode : and we need to overwrite an existing file/directory
       if (fileInfo.IsDir())
       {
-        // do we need to delete all files in folder?
-        if (!RemoveDir(fullProcessedPath))
-        {
-          RINOK(SendMessageError_with_LastError(kCantDeleteOutputDir, fullProcessedPath))
-          return S_OK;
-        }
+        // if (NFind::DoesDirExist(fullProcessedPath)) // (followLink = false)
+        if (!RemoveDirAlways_if_Empty(fullProcessedPath)
+            && GetLastError() != ERROR_FILE_NOT_FOUND)
+          return SendMessageError_with_LastError(kCantDeleteOutputDir, fullProcessedPath);
       }
-      else // fileInfo is not Dir
+      else
       {
-        if (NFind::DoesFileExist_Raw(fullProcessedPath))
-          if (!DeleteFileAlways(fullProcessedPath))
-            if (GetLastError() != ERROR_FILE_NOT_FOUND) // check it in linux
-            {
-              RINOK(SendMessageError_with_LastError(kCantDeleteOutputFile, fullProcessedPath))
-              return S_OK;
-              // return E_FAIL;
-            }
-      } // fileInfo is not Dir
-    } // not Rename*
+        /* We will call file.Create_ALWAYS() later.
+           But file.Create_ALWAYS() fails in Windows,
+           if at least one of the following attributes is set:
+             FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM.
+           So we must clear attributes or remove file: */
+        // if (NFind::DoesFileExist_Raw(fullProcessedPath))
+        if (!DeleteFileAlways(fullProcessedPath)
+            && GetLastError() != ERROR_FILE_NOT_FOUND)
+          return SendMessageError_with_LastError(kCantDeleteOutputFile, fullProcessedPath);
+      }
+    }
   }
-  else // not Find(fullProcessedPath)
+
   {
     #if defined(_WIN32) && !defined(UNDER_CE)
     // we need to clear READ-ONLY of parent before creating alt stream
@@ -1434,7 +1462,7 @@ HRESULT CArchiveExtractCallback::GetExtractStream(CMyComPtr<ISequentialOutStream
   {
     _diskFilePath = fullProcessedPath;
     if (isAnti)
-      RemoveDir(_diskFilePath);
+      RemoveDirAlways_if_Empty(_diskFilePath);
     #ifdef SUPPORT_LINKS
     if (_link.LinkPath.IsEmpty())
     #endif
@@ -1452,7 +1480,9 @@ HRESULT CArchiveExtractCallback::GetExtractStream(CMyComPtr<ISequentialOutStream
       return S_OK;
     }
   }
-  else if (!_isSplit)
+  // else if (!_isSplit)
+
+  if (!_isSplit)
   {
     RINOK(CheckExistFile(fullProcessedPath, needExit))
     if (needExit)
@@ -1462,7 +1492,6 @@ HRESULT CArchiveExtractCallback::GetExtractStream(CMyComPtr<ISequentialOutStream
   
   _diskFilePath = fullProcessedPath;
     
-
   if (isAnti)
   {
     needExit = false;
@@ -1622,7 +1651,7 @@ HRESULT CArchiveExtractCallback::GetExtractStream(CMyComPtr<ISequentialOutStream
     {
       // UInt64 ticks = GetCpuTicks();
       _fileLength_that_WasSet = _curSize;
-      bool res = _outFileStreamSpec->File.SetLength(_curSize);
+      bool res = _outFileStreamSpec->SetLength(_curSize);
       _fileLength_WasSet = res;
       
       // ticks = GetCpuTicks() - ticks;
@@ -1885,7 +1914,7 @@ Z7_COM7F_IMF(CArchiveExtractCallback::GetStream(const UInt32 index, ISequentialO
           if (!badPrefix)
           FOR_VECTOR (i, _removePathParts)
           {
-            if (CompareFileNames(_removePathParts[i], pathParts[i]) != 0)
+            if (!AreEqual_FilePaths_UString(_removePathParts[i], pathParts[i]))
             {
               badPrefix = true;
               break;
@@ -2065,9 +2094,11 @@ HRESULT CArchiveExtractCallback::CloseFile()
   HRESULT hres = S_OK;
   
   const UInt64 processedSize = _outFileStreamSpec->ProcessedSize;
-  if (_fileLength_WasSet && _fileLength_that_WasSet > processedSize)
+  if ((_fileLength_WasSet && _fileLength_that_WasSet > processedSize)
+      // || (_outFileStreamSpec->ThereWasSeekOperation)
+      )
   {
-    const bool res = _outFileStreamSpec->File.SetLength(processedSize);
+    const bool res = _outFileStreamSpec->SetLength(processedSize);
     _fileLength_WasSet = res;
     if (!res)
     {
@@ -2224,7 +2255,13 @@ HRESULT CArchiveExtractCallback::CreateHardLink2(
 }
 
 
-
+/*
+  we call SetLink() in 2 cases:
+    1) in GetExtractStream()    : after CheckExistFile().
+         and CheckExistFile() tried to remove existing file already.
+    2) in CloseReparseAndFile() : after DeletePlaceholderFile().
+  It's expected that there is no (fullProcessedPath_from) file/dir.
+*/
 HRESULT CArchiveExtractCallback::SetLink(
     const FString &fullProcessedPath_from,
     const CLinkInfo &link,
@@ -2245,8 +2282,11 @@ HRESULT CArchiveExtractCallback::SetLink(
   postLink.LinkInfo = link;
   _postLinks.Add(postLink);
   
-  // file doesn't exist in most cases. So we don't check for error.
-  DeleteLinkFileAlways_or_RemoveEmptyDir(fullProcessedPath_from, false); // checkThatFileIsEmpty = false
+  /* We already tried to delete file and directory, if it exists.
+     Or the path was renamed to non-existing file.
+     So we don't need additional DeleteLinkFileAlways() call here
+  */
+  // DeletePlaceholderFile(fullProcessedPath_from, thereWasError); // optional
 
   NIO::COutFile outFile;
   if (!outFile.Create_NEW(fullProcessedPath_from))
@@ -2263,33 +2303,32 @@ HRESULT CArchiveExtractCallback::SetLink(
 }
 
 
-// if file/dir is symbolic link it will remove only link itself
-HRESULT CArchiveExtractCallback::DeleteLinkFileAlways_or_RemoveEmptyDir(
-    const FString &path, bool checkThatFileIsEmpty) const
+HRESULT CArchiveExtractCallback::DeletePlaceholderFile(
+    const FString &path, bool &thereWasError) const
 {
+  thereWasError = true;
   NFile::NFind::CFileInfo fi;
   if (fi.Find(path)) // followLink = false
   {
     if (fi.IsDir())
     {
-      if (RemoveDirAlways_if_Empty(path))
-        return S_OK;
+      return SendMessageError("A directory is present in place of the placeholder file for the link file", path);
+      /*
+      if (!RemoveDirAlways_if_Empty(path)
+         && GetLastError() != ERROR_FILE_NOT_FOUND)
+        return SendMessageError_with_LastError(k_CantDelete_Dir_for_SymLink, path);
+      */
     }
     else
     {
-      // link file placeholder must be empty
-      if (checkThatFileIsEmpty && !fi.IsOsSymLink() && fi.Size != 0)
-        return SendMessageError("Temporary link file is not empty", path);
-      if (DeleteFileAlways(path))
-        return S_OK;
+      if (fi.IsOsSymLink() || fi.Size != 0)
+        return SendMessageError("incorrect non-empty placeholder file for a link", path);
+      if (!DeleteFileAlways(path)
+          && GetLastError() != ERROR_FILE_NOT_FOUND)
+        return SendMessageError_with_LastError(k_CantDelete_File_for_Link, path);
     }
-    if (GetLastError() != ERROR_FILE_NOT_FOUND)
-      return SendMessageError_with_LastError(
-          fi.IsDir() ?
-            k_CantDelete_Dir_for_SymLink:
-            k_CantDelete_File_for_SymLink,
-          path);
   }
+  thereWasError = false;
   return S_OK;
 }
 
@@ -2400,9 +2439,14 @@ static HRESULT SetLink2(const CArchiveExtractCallback &callback,
   {
     // if (link.isHardLink)
     {
-      RINOK(callback.DeleteLinkFileAlways_or_RemoveEmptyDir(fullProcessedPath_from, true)) // checkThatFileIsEmpty
+      bool thereWasError = false;
+      RINOK(callback.DeletePlaceholderFile(fullProcessedPath_from, thereWasError)) // checkThatFileIsEmpty
+      if (thereWasError)
       {
-        // RINOK(SendMessageError_with_LastError(k_Cant_DeleteTempLinkFile, fullProcessedPath_from))
+        return callback.SendMessageError(
+          "hard link was not created due to an error with placeholder file",
+          fullProcessedPath_from);
+        // return S_OK;
       }
       return callback.CreateHardLink2(fullProcessedPath_from, target, linkWasSet);
       /*
@@ -2475,7 +2519,17 @@ static HRESULT SetLink2(const CArchiveExtractCallback &callback,
   }
 #endif
 
-  RINOK(callback.DeleteLinkFileAlways_or_RemoveEmptyDir(fullProcessedPath_from, true)) // checkThatFileIsEmpty
+  // it's expected that empty placeholder file (not directory) exists.
+  bool thereWasError = false;
+  RINOK(callback.DeletePlaceholderFile(fullProcessedPath_from, thereWasError))
+  if (thereWasError)
+  {
+    return callback.SendMessageError(
+      "symbolic link was not created due to an error with placeholder file",
+      fullProcessedPath_from);
+    // return S_OK;
+  }
+
 #ifdef _WIN32
   if (!NFile::NIO::SetReparseData(fullProcessedPath_from, isDir, data, (DWORD)data.Size()))
 #else // ! _WIN32
@@ -2651,7 +2705,7 @@ void CLinkInfo::Normalize_to_RelativeSafe(UStringVector &removePathParts)
     FOR_VECTOR (i, removePathParts)
     {
       if (i >= pathParts.Size()
-        || CompareFileNames(removePathParts[i], pathParts[i]) != 0)
+        || !AreEqual_FilePaths_UString(removePathParts[i], pathParts[i]))
       {
         badPrefix = true;
         break;
@@ -2731,12 +2785,18 @@ HRESULT CArchiveExtractCallback::CloseReparseAndFile()
     _curSize_Defined = true;
     if (needSetReparse)
     {
-      // empty file was created so we must delete it.
+      // it's expected that empty placeholder file (not directory) exists.
       // in Linux   : we must delete empty file before symbolic link creation
       // in Windows : we can create symbolic link even without file deleting
-      if (!DeleteFileAlways(_diskFilePath))
+      _needSetAttrib = false;
+      bool thereWasError = false;
+      RINOK(DeletePlaceholderFile(_diskFilePath, thereWasError))
+      if (thereWasError)
       {
-        RINOK(SendMessageError_with_LastError("can't delete file", _diskFilePath))
+        return SendMessageError(
+          "The creation of a symbolic link was skipped due to an error with placeholder file",
+          _diskFilePath);
+        // return S_OK;
       }
       {
         bool linkWasSet = false;
@@ -2755,8 +2815,8 @@ HRESULT CArchiveExtractCallback::CloseReparseAndFile()
         if (linkWasSet)
           _isSymLinkCreated = true; // link.IsSymLink();
         else
-*/
           _needSetAttrib = false;
+*/
       }
     }
   }

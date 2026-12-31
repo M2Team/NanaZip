@@ -49,6 +49,12 @@ public:
     return *this;
   }
 
+  CStdOutStream & operator<<(const AString &s) throw() Z7_lifetimebound
+  {
+    fputs(s.Ptr(), _stream);
+    return *this;
+  }
+
   CStdOutStream & operator<<(const char *s) throw() Z7_lifetimebound
   {
     fputs(s, _stream);
@@ -66,17 +72,31 @@ public:
   CStdOutStream & operator<<(UInt32 number) throw() Z7_lifetimebound;
   CStdOutStream & operator<<(UInt64 number) throw() Z7_lifetimebound;
 
+public:
   CStdOutStream & operator<<(const wchar_t *s) Z7_lifetimebound;
-  void PrintUString(const UString &s, AString &temp);
-  void Convert_UString_to_AString(const UString &src, AString &dest);
+  CStdOutStream & operator<<(const UString &s) Z7_lifetimebound;
 
+private:
+  void Print_UString(const UString &s, AString &tempA);
+  void Convert_UString_to_AString_Spec(const UString &src, AString &dest, bool needNormalize_AString);
+public:
+  void Convert_UString_Path_to_AString_Normalize_inPlace(UString &src, AString &dest);
   void Normalize_UString(UString &s);
-  void Normalize_UString_Path(UString &s);
+  void Normalize_UString_Path_Slashes(UString &s);
 
-  void NormalizePrint_UString_Path(const UString &s, UString &tempU, AString &tempA);
-  void NormalizePrint_UString_Path(const UString &s);
+  // *_Normalize_inPlace functions change source (UString &s) object
+  void Print_UString_Path_Normalize_inPlace(UString &s, AString &tempA);
+  void Print_UString_Normalize_inPlace(UString &s, AString &temp);
+  void Print_UString_Normalize_inPlace(UString &s);
+
+  // NormalizePrint_* fucntion do not change source string object
   void NormalizePrint_UString(const UString &s);
   void NormalizePrint_wstr_Path(const wchar_t *s);
+  void NormalizePrint_UString_Path(const UString &s, UString &tempU, AString &tempA);
+  void NormalizePrint_UString_Path(const UString &s);
+
+private:
+  void NormalizePrint_UString_Path(AString &f);
 };
 
 CStdOutStream & endl(CStdOutStream & outStream Z7_lifetimebound) throw();

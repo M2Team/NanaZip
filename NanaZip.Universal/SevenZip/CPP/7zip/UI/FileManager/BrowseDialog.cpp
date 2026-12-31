@@ -681,7 +681,7 @@ HRESULT CBrowseDialog::Reload(const UString &pathPrefix, const UString &selected
     item.iItem = (int)index;
     const CFileInfo &fi = _files[i];
     const UString name = fs2us(fi.Name);
-    if (!selectedName.IsEmpty() && CompareFileNames(name, selectedName) == 0)
+    if (!selectedName.IsEmpty() && AreEqual_FilePaths_UString(name, selectedName))
       cursorIndex = (int)index;
     item.mask = LVIF_TEXT | LVIF_PARAM | LVIF_IMAGE;
     unsigned subItem = 0;
