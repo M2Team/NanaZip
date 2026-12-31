@@ -21,7 +21,7 @@
 
 ## 7-Zip ZS
 
-- NanaZip.Core: Commit a175620f612cd579523399851615642a2aa9dc2e after
+- NanaZip.Core: Commit ee6362b4e4be15d2dee2ecde23993550fd63085d after
   v26.02-v1.5.7-R2. The following files incorporate changes from 7-Zip ZS:
   - `Extensions\ZSCodecs\LzHandler.cpp`
   - `Extensions\ZSCodecs\ZstdDecoder.cpp`
@@ -37,7 +37,7 @@
   - `SevenZip\CPP\7zip\Archive\Zip\ZipHeader.h`
   - `SevenZip\CPP\7zip\Archive\Zip\ZipUpdate.cpp`
   - `SevenZip\CPP\7zip\Archive\SquashfsHandler.cpp`
-- NanaZip.ZS.Codecs: Commit a175620f612cd579523399851615642a2aa9dc2e after
+- NanaZip.ZS.Codecs: Commit ee6362b4e4be15d2dee2ecde23993550fd63085d after
   v26.02-v1.5.7-R2.
 
 ## BLAKE3

@@ -2240,6 +2240,8 @@ HRESULT CHandler::ReadBlock(UInt64 blockIndex, Byte *dest, size_t blockSize)
     packBlockSize = GET_COMPRESSED_BLOCK_SIZE(frag.Size);
     compressed = IS_COMPRESSED_BLOCK(frag.Size);
   }
+  if (packBlockSize > _h.BlockSize)
+    return S_FALSE;
 
   // **************** 7-Zip ZS Modification Start ****************
   /* TODO:
@@ -2247,9 +2249,6 @@ HRESULT CHandler::ReadBlock(UInt64 blockIndex, Byte *dest, size_t blockSize)
    * (the actual allocation size), not the decoder-reported _cachedUnpackBlockSize
    */
   // **************** 7-Zip ZS Modification End ****************
-
-  if (packBlockSize > _h.BlockSize)
-    return S_FALSE;
 
   if (packBlockSize == 0)
   {

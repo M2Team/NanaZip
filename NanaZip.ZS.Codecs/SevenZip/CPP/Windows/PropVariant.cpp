@@ -67,6 +67,12 @@ CPropVariant::CPropVariant(BSTR bstrSrc)
   *this = bstrSrc;
 }
 
+CPropVariant::CPropVariant(const UString &s)
+{
+  vt = VT_EMPTY;
+  *this = s;
+}
+
 CPropVariant::CPropVariant(LPCOLESTR lpszSrc)
 {
   vt = VT_EMPTY;

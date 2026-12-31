@@ -114,6 +114,7 @@ public:
   CPropVariant(const PROPVARIANT &varSrc);
   CPropVariant(const CPropVariant &varSrc);
   CPropVariant(BSTR bstrSrc);
+  CPropVariant(const UString &s);
   CPropVariant(LPCOLESTR lpszSrc);
   CPropVariant(bool bSrc) { vt = VT_BOOL; wReserved1 = 0; boolVal = (bSrc ? VARIANT_TRUE : VARIANT_FALSE); }
   CPropVariant(Byte value) { vt = VT_UI1; wReserved1 = 0; bVal = value; }

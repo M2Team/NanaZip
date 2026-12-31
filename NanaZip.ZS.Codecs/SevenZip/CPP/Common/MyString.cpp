@@ -195,6 +195,17 @@ bool IsString1PrefixedByString2(const char *s1, const char *s2) throw()
   }
 }
 
+bool StringsAreEqual(const wchar_t *s1, const wchar_t *s2) throw()
+{
+  for (;;)
+  {
+    const wchar_t c1 = *s1++;
+    const wchar_t c2 = *s2++;
+    if (c1 != c2) return false;
+    if (c1 == 0) return true;
+  }
+}
+
 bool StringsAreEqualNoCase(const wchar_t *s1, const wchar_t *s2) throw()
 {
   for (;;)

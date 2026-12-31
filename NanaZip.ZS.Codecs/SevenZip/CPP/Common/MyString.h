@@ -214,6 +214,7 @@ void MyStringLower_Ascii(wchar_t *s) throw();
 // wchar_t *MyStringUpper(wchar_t *s) STRING_UNICODE_THROW;
 // wchar_t *MyStringLower(wchar_t *s) STRING_UNICODE_THROW;
 
+bool StringsAreEqual(const wchar_t *s1, const wchar_t *s2) throw();
 bool StringsAreEqualNoCase(const wchar_t *s1, const wchar_t *s2) throw();
 
 bool IsString1PrefixedByString2(const char *s1, const char *s2) throw();
@@ -241,7 +242,7 @@ bool StringsAreEqualNoCase_Ascii(const wchar_t *s1, const wchar_t *s2) throw();
 
 #define FORBID_STRING_OPS_2(cls, t) \
   void Find(t) const; \
-  void Find(t, unsigned startIndex) const; \
+  /* void Find(t, unsigned startIndex) const; */ \
   void ReverseFind(t) const; \
   void InsertAtFront(t); \
   void RemoveChar(t); \
@@ -318,6 +319,8 @@ class AString
   AString &operator=(const FString &s);
   AString &operator+=(const FString &s);
  #endif
+
+  operator bool() const;
 
 public:
   explicit AString();
@@ -455,6 +458,7 @@ public:
   int ReverseFind_Dot() const throw() { return ReverseFind('.'); }
   int ReverseFind_PathSepar() const throw();
 
+  int Find(const AString &s, unsigned startIndex) const { return Find(s.Ptr(), startIndex); }
   int Find(const char *s) const { return Find(s, 0); }
   int Find(const char *s, unsigned startIndex) const throw();
   
@@ -607,6 +611,8 @@ class UString
   UString &operator+=(const FString &s);
  #endif
 
+  operator bool() const;
+
 public:
   UString();
   explicit UString(wchar_t c);
@@ -752,6 +758,7 @@ public:
   int ReverseFind_Dot() const throw() { return ReverseFind(L'.'); }
   int ReverseFind_PathSepar() const throw();
 
+  int Find(const UString &s, unsigned startIndex) const { return Find(s.Ptr(), startIndex); }
   int Find(const wchar_t *s) const { return Find(s, 0); }
   int Find(const wchar_t *s, unsigned startIndex) const throw();
 
