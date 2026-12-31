@@ -668,11 +668,11 @@ bool RemoveDirWithSubItems(const FString &path)
 
 bool RemoveDirAlways_if_Empty(const FString &path)
 {
-  const DWORD attrib = NFind::GetFileAttrib(path);
+  DWORD attrib = NFind::GetFileAttrib(path);
   if (attrib != INVALID_FILE_ATTRIBUTES
-      && (attrib & FILE_ATTRIBUTE_READONLY))
+      && (attrib & FILE_ATTRIBUTE_READONLY)
+      && (attrib & FILE_ATTRIBUTE_DIRECTORY))
   {
-    bool need_ClearAttrib = true;
     if ((attrib & FILE_ATTRIBUTE_REPARSE_POINT) == 0)
     {
       FString s (path);
@@ -681,16 +681,21 @@ bool RemoveDirAlways_if_Empty(const FString &path)
       enumerator.SetDirPrefix(s);
       NFind::CDirEntry fi;
       if (enumerator.Next(fi))
-      {
-        // we don't want to change attributes, if there are files
-        // in directory, because RemoveDir(path) will fail.
-        need_ClearAttrib = false;
-        // SetLastError(ERROR_DIR_NOT_EMPTY);
-        // return false;
-      }
+        attrib = 0;
     }
-    if (need_ClearAttrib)
-      SetFileAttrib(path, 0); // we clear read-only attrib to remove read-only dir
+    if (attrib == 0)
+    {
+      /* if (FILE_ATTRIBUTE_READONLY is set)
+           RemoveDir() fails with ERROR_ACCESS_DENIED error.
+         else if there are files in directory,
+           RemoveDir() fails with ERROR_DIR_NOT_EMPTY error.
+         We want ERROR_DIR_NOT_EMPTY error code for non-empty directory.
+         So we exit here without attributes changing.
+      */
+      SetLastError(ERROR_DIR_NOT_EMPTY);
+      return false;
+    }
+    SetFileAttrib(path, attrib & ~(DWORD)FILE_ATTRIBUTE_READONLY);
   }
   return RemoveDir(path);
 }

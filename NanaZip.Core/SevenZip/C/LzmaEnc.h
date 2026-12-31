@@ -50,10 +50,12 @@ SRes:
   SZ_OK           - OK
   SZ_ERROR_MEM    - Memory allocation error
   SZ_ERROR_PARAM  - Incorrect paramater in props
+  SZ_ERROR_READ   - ISeqInStream read callback error
   SZ_ERROR_WRITE  - ISeqOutStream write callback error
   SZ_ERROR_OUTPUT_EOF - output buffer overflow - version with (Byte *) output
   SZ_ERROR_PROGRESS - some break from progress callback
   SZ_ERROR_THREAD - error in multithreading functions (only for Mt version)
+  MY_HRES_ERROR_INTERNAL_ERROR - failure in HARDWARE or SOFTWARE, it's RAM failure in most cases.
 */
 
 typedef struct CLzmaEnc CLzmaEnc;

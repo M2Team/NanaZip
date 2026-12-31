@@ -118,7 +118,7 @@ SRes LzmaEnc_MemPrepare(CLzmaEncHandle p, const Byte *src, SizeT srcLen,
 SRes LzmaEnc_CodeOneMemBlock(CLzmaEncHandle p, BoolInt reInit,
     Byte *dest, size_t *destLen, UInt32 desiredPackSize, UInt32 *unpackSize);
 const Byte *LzmaEnc_GetCurBuf(CLzmaEncHandle p);
-void LzmaEnc_Finish(CLzmaEncHandle p);
+SRes LzmaEnc_Finish2(CLzmaEncHandle p);
 void LzmaEnc_SaveState(CLzmaEncHandle p);
 void LzmaEnc_RestoreState(CLzmaEncHandle p);
 
@@ -610,8 +610,11 @@ static SRes Lzma2Enc_EncodeMt1(
         break;
     }
     
-    LzmaEnc_Finish(p->enc);
-    
+    {
+      const SRes res2 = LzmaEnc_Finish2(p->enc);
+      if (res == SZ_OK)
+        res = res2;
+    }
     unpackTotal += p->srcPos;
     
     RINOK(res)

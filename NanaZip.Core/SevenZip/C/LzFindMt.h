@@ -18,19 +18,17 @@ typedef struct
   CThread thread;
 
   BoolInt wasCreated;
-  BoolInt needStart;
+  BoolInt wasStarted;
   BoolInt csWasInitialized;
   BoolInt csWasEntered;
 
-  BoolInt exit;
-  BoolInt stopWriting;
+  volatile LONG ctr_Free;
+  volatile LONG ctr_Filled;
 
   CAutoResetEvent canStart;
   CAutoResetEvent wasStopped;
-  CSemaphore freeSemaphore;
-  CSemaphore filledSemaphore;
+
   CCriticalSection cs;
-  // UInt32 numBlocks_Sent;
 } CMtSync;
 
 

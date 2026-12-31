@@ -5,12 +5,16 @@
 
 #include "MyString.h"
 
-int CompareFileNames(const wchar_t *s1, const wchar_t *s2) STRING_UNICODE_THROW;
-#ifndef USE_UNICODE_FSTRING
-  int CompareFileNames(const char *s1, const char *s2);
+int CompareFileNames(const wchar_t *s1, const wchar_t *s2) throw();
+bool AreEqual_FilePaths_UString(const UString &u1, const UString &u2) throw();
+#ifdef USE_UNICODE_FSTRING
+  #define AreEqual_FilePaths_FString   AreEqual_FilePaths_UString
+#else
+  #define AreEqual_FilePaths_FString   AreEqual_FilePaths_AString
+  bool AreEqual_FilePaths_AString(const AString &s1, const AString &s2);
 #endif
 
-bool IsPath1PrefixedByPath2(const wchar_t *s1, const wchar_t *s2);
+bool IsPath1PrefixedByPath2(const wchar_t *s1, const wchar_t *s2) throw();
 
 void SplitPathToParts(const UString &path, UStringVector &pathParts);
 void SplitPathToParts_2(const UString &path, UString &dirPrefix, UString &name);
@@ -19,15 +23,15 @@ void SplitPathToParts_Smart(const UString &path, UString &dirPrefix, UString &na
 UString ExtractDirPrefixFromPath(const UString &path);
 UString ExtractFileNameFromPath(const UString &path);
 
-bool DoesNameContainWildcard(const UString &path);
-bool DoesWildcardMatchName(const UString &mask, const UString &name);
+bool DoesNameContainWildcard(const UString &path) throw();
+bool DoesWildcardMatchName(const UString &mask, const UString &name) throw();
 
 namespace NWildcard {
 
 #ifdef _WIN32
 // returns true, if name is like "a:", "c:", ...
-bool IsDriveColonName(const wchar_t *s);
-unsigned GetNumPrefixParts_if_DrivePath(UStringVector &pathParts);
+bool IsDriveColonName(const wchar_t *s) throw();
+unsigned GetNumPrefixParts_if_DrivePath(UStringVector &pathParts) throw();
 #endif
 
 struct CItem
@@ -47,8 +51,8 @@ struct CItem
 
   // CItem(): WildcardMatching(true) {}
 
-  bool AreAllAllowed() const;
-  bool CheckPath(const UStringVector &pathParts, bool isFile) const;
+  bool AreAllAllowed() const throw();
+  bool CheckPath(const UStringVector &pathParts, unsigned numSkips, bool isFile) const throw();
 };
 
 
@@ -75,10 +79,15 @@ class CCensorNode  MY_UNCOPYABLE
 {
   CCensorNode *Parent;
   
-  bool CheckPathCurrent(bool include, const UStringVector &pathParts, bool isFile) const;
-  void AddItemSimple(bool include, CItem &item);
+  bool CheckPathCurrent(bool include,
+      const UStringVector &pathParts, unsigned numSkips, bool isFile) const throw();
 public:
+  void AddItemSimple(bool include, CItem &item);
   // bool ExcludeDirItems;
+  UString Name; // WIN32 doesn't support wildcards in file names
+  CObjectVector<CCensorNode> SubNodes;
+  CObjectVector<CItem> IncludeItems;
+  CObjectVector<CItem> ExcludeItems;
 
   CCensorNode():
       Parent(NULL)
@@ -91,29 +100,11 @@ public:
       , Name(name)
       {}
 
-  UString Name; // WIN32 doesn't support wildcards in file names
-  CObjectVector<CCensorNode> SubNodes;
-  CObjectVector<CItem> IncludeItems;
-  CObjectVector<CItem> ExcludeItems;
-
-  CCensorNode &Find_SubNode_Or_Add_New(const UString &name)
-  {
-    int i = FindSubNode(name);
-    if (i >= 0)
-      return SubNodes[(unsigned)i];
-    // return SubNodes.Add(CCensorNode(name, this));
-    CCensorNode &node = SubNodes.AddNew();
-    node.Parent = this;
-    node.Name = name;
-    return node;
-  }
-
-  bool AreAllAllowed() const;
+  bool AreAllAllowed() const throw();
 
   int FindSubNode(const UString &path) const;
+  CCensorNode& Find_SubNode_Or_Add_New(const UString &name);
 
-  void AddItem(bool include, CItem &item, int ignoreWildcardIndex = -1);
-  // void AddItem(bool include, const UString &path, const CCensorPathProps &props);
   void Add_Wildcard()
   {
     CItem item;
@@ -122,14 +113,14 @@ public:
     item.ForFile = true;
     item.ForDir = true;
     item.WildcardMatching = true;
-    AddItem(
+    AddItemSimple(
         true // include
         , item);
   }
 
   // NeedCheckSubDirs() returns true, if there are IncludeItems rules that affect items in subdirs
-  bool NeedCheckSubDirs() const;
-  bool AreThereIncludeItems() const;
+  bool NeedCheckSubDirs() const throw();
+  bool AreThereIncludeItems() const throw();
 
   /*
   CheckPathVect() doesn't check path in Parent CCensorNode
@@ -139,7 +130,12 @@ public:
     returns (true) && (include = true)  - file in include list and is not in exlude list
     returns (false)  - file is not in (include/exlude) list
   */
-  bool CheckPathVect(const UStringVector &pathParts, bool isFile, bool &include) const;
+  bool CheckPathVect(const UStringVector &pathParts, unsigned numSkips, bool isFile, bool &include) const throw();
+  bool CheckPathVect(const UStringVector &pathParts, bool isFile, bool &include) const throw()
+  {
+    const unsigned numSkips = 0;
+    return CheckPathVect(pathParts, numSkips, isFile, include);
+  }
 
   // bool CheckPath2(bool isAltStream, const UString &path, bool isFile, bool &include) const;
   // bool CheckPath(bool isAltStream, const UString &path, bool isFile) const;
@@ -157,8 +153,6 @@ struct CPair  MY_UNCOPYABLE
 {
   UString Prefix;
   CCensorNode Head;
-  
-  // CPair(const UString &prefix): Prefix(prefix) { };
 };
 
 
@@ -184,28 +178,25 @@ struct CCensorPath
 
 class CCensor  MY_UNCOPYABLE
 {
-  int FindPairForPrefix(const UString &prefix) const;
+  void AddItem(ECensorPathMode pathMode, bool include, const UString &path, const CCensorPathProps &props);
 public:
   CObjectVector<CPair> Pairs;
-
   bool ExcludeDirItems;
   bool ExcludeFileItems;
+  bool RemoveDuplicateSeparators;
+  CObjectVector<CCensorPath> CensorPaths;
 
   CCensor():
       ExcludeDirItems(false),
-      ExcludeFileItems(false)
+      ExcludeFileItems(false),
+      RemoveDuplicateSeparators(false)
       {}
 
-  CObjectVector<NWildcard::CCensorPath> CensorPaths;
-  
   bool AllAreRelative() const
-    { return (Pairs.Size() == 1 && Pairs.Front().Prefix.IsEmpty()); }
+    { return Pairs.Size() == 1 && Pairs.Front().Prefix.IsEmpty(); }
   
-  void AddItem(ECensorPathMode pathMode, bool include, const UString &path, const CCensorPathProps &props);
-  // bool CheckPath(bool isAltStream, const UString &path, bool isFile) const;
   void ExtendExclude();
-
-  void AddPathsToCensor(NWildcard::ECensorPathMode censorPathMode);
+  void AddPathsToCensor(ECensorPathMode censorPathMode);
   void AddPreItem(bool include, const UString &path, const CCensorPathProps &props);
 
   void AddPreItem_NoWildcard(const UString &path)

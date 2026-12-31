@@ -29,7 +29,7 @@ SRes LzmaEnc_MemPrepare(CLzmaEncHandle p, const Byte *src, SizeT srcLen,
 SRes LzmaEnc_CodeOneMemBlock(CLzmaEncHandle p, BoolInt reInit,
     Byte *dest, size_t *destLen, UInt32 desiredPackSize, UInt32 *unpackSize);
 const Byte *LzmaEnc_GetCurBuf(CLzmaEncHandle p);
-void LzmaEnc_Finish(CLzmaEncHandle p);
+SRes LzmaEnc_Finish2(CLzmaEncHandle p);
 void LzmaEnc_SaveState(CLzmaEncHandle p);
 void LzmaEnc_RestoreState(CLzmaEncHandle p);
 
@@ -2189,9 +2189,6 @@ static SRes CheckErrors(CLzmaEnc *p)
   }
   #endif
 
-  if (MFB.result != SZ_OK)
-    p->result = SZ_ERROR_READ;
-  
   if (p->result != SZ_OK)
     p->finished = True;
   return p->result;
@@ -2907,15 +2904,34 @@ SRes LzmaEnc_MemPrepare(CLzmaEncHandle p,
   return LzmaEnc_AllocAndInit(p, keepWindowSize, alloc, allocBig);
 }
 
-void LzmaEnc_Finish(CLzmaEncHandle p)
+SRes LzmaEnc_Finish2(CLzmaEncHandle p)
 {
-  #ifndef Z7_ST
   // GET_CLzmaEnc_p
+  SRes res;
+#ifndef Z7_ST
   if (p->mtMode)
     MatchFinderMt_ReleaseStream(&p->matchFinderMt);
-  #else
-  UNUSED_VAR(p)
-  #endif
+#endif
+  res = p->result;
+  if (res == SZ_OK)
+  {
+    /* if (mtMode === true) : MFB vars have been set by another thread.
+       So we read MFB vars after synchronization barrier call: MatchFinderMt_ReleaseStream() */
+    res = MFB.result;
+    if (res != SZ_OK)
+    {
+      res = SZ_ERROR_READ;
+      p->result = res;
+    }
+#if 0 // 1 : for optional  check
+    else if (!Inline_MatchFinder_IsFinishedOK(&MFB))
+    {
+      res = SZ_ERROR_FAIL;
+      p->result = res;
+    }
+#endif
+  }
+  return res;
 }
 
 
@@ -3023,14 +3039,11 @@ static SRes LzmaEnc_Encode2(CLzmaEnc *p, ICompressProgressPtr progress)
     }
   }
   
-  LzmaEnc_Finish((CLzmaEncHandle)(void *)p);
-
-  /*
-  if (res == SZ_OK && !Inline_MatchFinder_IsFinishedOK(&MFB))
-    res = SZ_ERROR_FAIL;
+  {
+    const SRes res2 = LzmaEnc_Finish2((CLzmaEncHandle)(void *)p);
+    if (res == SZ_OK)
+      res = res2;
   }
-  */
-
   return res;
 }
 

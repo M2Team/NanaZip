@@ -2257,13 +2257,15 @@ Z7_COM7F_IMF(CClusterInStream2::Seek(Int64 offset, UInt32 seekOrigin, UInt64 *ne
 Z7_CLASS_IMP_IInStream(
   CExtInStream
 )
+public:
+  unsigned BlockBits;
+private:
   UInt64 _virtPos;
   UInt64 _phyPos;
 public:
-  unsigned BlockBits;
   UInt64 Size;
-  CMyComPtr<IInStream> Stream;
   CRecordVector<CExtent> Extents;
+  CMyComPtr<IInStream> Stream;
 
   HRESULT StartSeek()
   {
@@ -2490,20 +2492,13 @@ static void AddSkipExtents(CRecordVector<CExtent> &extents, UInt32 virtBlock, UI
 
 static bool UpdateExtents(CRecordVector<CExtent> &extents, UInt32 block)
 {
-  if (extents.IsEmpty())
+  UInt32 prevEnd = 0;
+  if (!extents.IsEmpty())
   {
-    if (block == 0)
-      return true;
-    AddSkipExtents(extents, 0, block);
-    return true;
+    prevEnd = extents.Back().GetVirtEnd();
+    if (block < prevEnd)
+      return false;
   }
-
-  const CExtent &prev = extents.Back();
-  if (block < prev.VirtBlock)
-    return false;
-  UInt32 prevEnd = prev.GetVirtEnd();
-  if (block == prevEnd)
-    return true;
   AddSkipExtents(extents, prevEnd, block - prevEnd);
   return true;
 }
@@ -2531,7 +2526,7 @@ HRESULT CHandler::FillExtents(const Byte *p, size_t size, CRecordVector<CExtent>
       CExtent e;
       e.Parse(p + 12 + i * 12);
       if (e.PhyStart == 0
-          || e.PhyStart > _h.NumBlocks
+          // || e.PhyStart > _h.NumBlocks
           || e.PhyStart + e.Len > _h.NumBlocks
           || !e.IsLenOK())
         return S_FALSE;
@@ -2686,6 +2681,8 @@ HRESULT CHandler::ExtractNode(unsigned nodeIndex, CByteBuffer &data)
   const CNode &node = _nodes[nodeIndex];
   size_t size = (size_t)node.FileSize;
   if (size != node.FileSize)
+    return S_FALSE;
+  if (node.FileSize > ((UInt64)_h.NumBlocks << _h.BlockBits))
     return S_FALSE;
   CMyComPtr<ISequentialInStream> inSeqStream;
   RINOK(GetStream_Node(nodeIndex, &inSeqStream))

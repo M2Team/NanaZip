@@ -47,13 +47,10 @@ public:
 
 static bool inline IsZlib(const Byte *p)
 {
-  if ((p[0] & 0xF) != 8) // method
+  const unsigned a = ((unsigned)p[0] << 8) + p[1];
+  if ((a & 0x8F20) != 0x800)
     return false;
-  if (((unsigned)p[0] >> 4) > 7) // logar_window_size minus 8.
-    return false;
-  if ((p[1] & 0x20) != 0) // dictPresent
-    return false;
-  if ((((UInt32)p[0] << 8) + p[1]) % 31 != 0)
+  if (a % 31)
     return false;
   return true;
 }
@@ -64,13 +61,12 @@ static bool inline IsZlib_3bytes(const Byte *p)
 {
   if (!IsZlib(p))
     return false;
-  const unsigned val = p[2];
-  const unsigned blockType = (val >> 1) & 0x3;
-  if (blockType == 3) // unsupported block type for deflate
-    return false;
-  if (blockType == NCompress::NDeflate::NBlockType::kStored && (val >> 3) != 0)
-    return false;
-  return true;
+  const unsigned val = p[2] >> 1;
+  if (val == 0) // kStored
+    return true;
+  if ((val + 1) & 2) // kFixedHuffman / kDynamicHuffman
+    return true;
+  return false;
 }
 
 }}

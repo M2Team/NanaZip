@@ -39,11 +39,7 @@ void MtProgressThunk_CreateVTable(CMtProgressThunk *p)
 static THREAD_FUNC_DECL ThreadFunc(void *pp);
 
 
-static SRes MtCoderThread_CreateAndStart(CMtCoderThread *t
-#ifdef _WIN32
-    , CMtCoder * const mtc
-#endif
-    )
+static SRes MtCoderThread_CreateAndStart(CMtCoderThread *t)
 {
   WRes wres = AutoResetEvent_OptCreate_And_Reset(&t->startEvent);
   // printf("\n====== MtCoderThread_CreateAndStart : \n");
@@ -53,6 +49,7 @@ static SRes MtCoderThread_CreateAndStart(CMtCoderThread *t
     if (!Thread_WasCreated(&t->thread))
     {
 #ifdef _WIN32
+      CMtCoder * const mtc = t->mtCoder;
       if (mtc->numThreadGroups)
         wres = Thread_Create_With_Group(&t->thread, ThreadFunc, t,
             ThreadNextGroup_GetNext(&mtc->nextGroup), // group
@@ -62,10 +59,15 @@ static SRes MtCoderThread_CreateAndStart(CMtCoderThread *t
         wres = Thread_Create(&t->thread, ThreadFunc, t);
     }
     if (wres == 0)
-      wres = Event_Set(&t->startEvent);
+    {
+#ifndef MTCODER_USE_WRITE_THREAD
+      CMtCoder * const mtc = t->mtCoder;
+      InterlockedIncrement(&mtc->numWorkingThreads);
+#endif
+      Event_Set(&t->startEvent);
+      return SZ_OK;
+    }
   }
-  if (wres == 0)
-    return SZ_OK;
   return MY_SRes_HRESULT_FROM_WRes(wres);
 }
 
@@ -200,11 +202,7 @@ static SRes ThreadFunc2(CMtCoderThread *t)
       if (mtc->numStartedThreads < mtc->numStartedThreadsLimit
           && mtc->expectedDataSize != readProcessed)
       {
-        res = MtCoderThread_CreateAndStart(&mtc->threads[mtc->numStartedThreads]
-#ifdef _WIN32
-            , mtc
-#endif
-            );
+        res = MtCoderThread_CreateAndStart(&mtc->threads[mtc->numStartedThreads]);
         if (res == SZ_OK)
           mtc->numStartedThreads++;
         else
@@ -328,32 +326,50 @@ static SRes ThreadFunc2(CMtCoderThread *t)
 }
 
 
+/*
+InterlockedDecrement() function
+  Win98 / NT4.0+  : returns new value
+  Win95 / NT3.51- :
+    if (op_result == 0) , function_returned_value == 0
+    if (op_result <  0) , function_returned_value <  0 (probably it returned -1)
+    if (op_result >  0) , function_returned_value >  0
+*/
+
+Z7_NO_INLINE
+static void ThreadFunc1(CMtCoderThread *t)
+{
+  const SRes res = ThreadFunc2(t);
+  CMtCoder *mtc = t->mtCoder;
+  if (res)
+    MtProgress_SetError(&mtc->mtProgress, res); // unexpected thread error
+  
+#ifdef MTCODER_USE_WRITE_THREAD
+  /* FIXME: if (res != 0) we need some waiting barrier after MtProgress_SetError()
+          and before  // "res = p->mtProgress.res" in main thread */
+#else
+  if (InterlockedDecrement(&mtc->numWorkingThreads) == 0)
+    if (Event_Set(&mtc->finishedEvent))
+      MtProgress_SetError(&mtc->mtProgress, SZ_ERROR_THREAD); // unexpected thread error
+#endif
+}
+
+
 static THREAD_FUNC_DECL ThreadFunc(void *pp)
 {
   CMtCoderThread * const t = (CMtCoderThread *)pp;
   for (;;)
   {
-    if (Event_Wait(&t->startEvent) != 0)
+    if (Event_Wait(&t->startEvent))
+    {
+      // some unexpected threading error
+      CMtCoder *mtc = t->mtCoder;
+      MtProgress_SetError(&mtc->mtProgress, SZ_ERROR_THREAD);
+      // InterlockedDecrement(&mtc->numWorkingThreads) can be required also
       return (THREAD_FUNC_RET_TYPE)SZ_ERROR_THREAD;
+    }
     if (t->stop)
       return 0;
-    {
-      const SRes res = ThreadFunc2(t);
-      CMtCoder *mtc = t->mtCoder;
-      if (res != SZ_OK)
-      {
-        MtProgress_SetError(&mtc->mtProgress, res);
-      }
-      
-      #ifndef MTCODER_USE_WRITE_THREAD
-      {
-        const unsigned numFinished = (unsigned)InterlockedIncrement(&mtc->numFinishedThreads);
-        if (numFinished == mtc->numStartedThreads)
-          if (Event_Set(&mtc->finishedEvent) != 0)
-            return (THREAD_FUNC_RET_TYPE)SZ_ERROR_THREAD;
-      }
-      #endif
-    }
+    ThreadFunc1(t);
   }
 }
 
@@ -509,47 +525,40 @@ SRes MtCoder_Code(CMtCoder *p)
     p->writeRes = SZ_OK;
     for (i = 0; i < MTCODER_BLOCKS_MAX; i++)
       p->ReadyBlocks[i] = False;
-    p->numFinishedThreads = 0;
+    p->numWorkingThreads = 0;
   #endif
 
   p->numStartedThreadsLimit = numThreads;
-  p->numStartedThreads = 0;
   ThreadNextGroup_Init(&p->nextGroup, p->numThreadGroups, 0); // startGroup
 
-  // for (i = 0; i < numThreads; i++)
-  {
-    // here we create new thread for first block.
-    // And each new thread will create another new thread after block reading
-    // until numStartedThreadsLimit is reached.
-    CMtCoderThread *nextThread = &p->threads[p->numStartedThreads++];
-    {
-      const SRes res2 = MtCoderThread_CreateAndStart(nextThread
-#ifdef _WIN32
-            , p
-#endif
-            );
-      RINOK(res2)
-    }
-  }
-
   RINOK_THREAD(Event_Set(&p->readEvent))
+  {
+    CMtCoderThread *nextThread = &p->threads[0];
+    p->numStartedThreads = 1;
+#if 0 || defined (MTCODER_USE_WRITE_THREAD)
+      // we create new thread for each coder
+    RINOK(MtCoderThread_CreateAndStart(nextThread))
+#else
+    // we use main thread for p->threads[0]
+    // we must set (readEvent) event signaled before ThreadFunc1() call
+    p->numWorkingThreads = 1;
+    ThreadFunc1(nextThread);
+#endif
+  }
 
   #ifdef MTCODER_USE_WRITE_THREAD
   {
     unsigned bi = 0;
-
     for (;; bi++)
     {
       if (bi >= numBlocksMax)
         bi = 0;
-
       RINOK_THREAD(Event_Wait(&p->writeEvents[bi]))
-
       {
         const CMtCoderBlock * const block = &p->blocks[bi];
         const unsigned bufIndex = block->bufIndex;
         const BoolInt finished = block->finished;
-        if (res == SZ_OK && block->res != SZ_OK)
+        if (res == SZ_OK)
           res = block->res;
 
         if (bufIndex != (unsigned)(int)-1)

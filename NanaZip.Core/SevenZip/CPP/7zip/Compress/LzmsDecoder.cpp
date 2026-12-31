@@ -65,24 +65,20 @@ public:
   }
 };
 
+static UInt32 g_LenBases[k_NumLenSyms];
 static UInt32 g_PosBases[k_NumPosSyms /* + 1 */];
-
 static Byte g_PosDirectBits[k_NumPosSyms];
-
 static const Byte k_PosRuns[31] =
 {
   8, 0, 9, 7, 10, 15, 15, 20, 20, 30, 33, 40, 42, 45, 60, 73,
   80, 85, 95, 105, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1
 };
-
-static UInt32 g_LenBases[k_NumLenSyms];
-
 static const Byte k_LenDirectBits[k_NumLenSyms] =
 {
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2,
   2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5, 6,
-  7, 8, 9, 10, 16, 30,
+  7, 8, 9, 10, 16, 30
 };
 
 static struct CInit
@@ -90,23 +86,25 @@ static struct CInit
   CInit()
   {
     {
-      unsigned sum = 0;
-      for (unsigned i = 0; i < sizeof(k_PosRuns); i++)
+      size_t sum = 0;
+      UInt32 posBase = 1;
+      UInt32 delta = 1;
+      for (unsigned i = 0; i < Z7_ARRAY_SIZE(k_PosRuns); i++, delta += delta)
       {
-        unsigned t = k_PosRuns[i];
-        for (unsigned y = 0; y < t; y++)
-          g_PosDirectBits[sum + y] = (Byte)i;
-        sum += t;
+        unsigned num = k_PosRuns[i];
+        if (num)
+        {
+          // memset(g_PosDirectBits + sum, (int)i, num);
+          do
+          {
+            g_PosDirectBits[sum] = (Byte)i;
+            g_PosBases[sum] = posBase;
+            sum++;
+            posBase += delta;
+          }
+          while (--num);
+        }
       }
-    }
-    {
-      UInt32 sum = 1;
-      for (unsigned i = 0; i < k_NumPosSyms; i++)
-      {
-        g_PosBases[i] = sum;
-        sum += (UInt32)1 << g_PosDirectBits[i];
-      }
-      // g_PosBases[k_NumPosSyms] = sum;
     }
     {
       UInt32 sum = 1;
@@ -539,11 +537,13 @@ HRESULT CDecoder::CodeReal(const Byte *in, size_t inSize, Byte *_win, size_t out
               _deltaReps[0] = distance;
             }
           }
-          distance32 = (UInt32)_deltaReps[0] & 0xFFFFFFFF;
+          distance32 = (UInt32)_deltaReps[0];
           power = (UInt32)(_deltaReps[0] >> 32);
         }
 
         const UInt32 dist = (distance32 << power);
+        if (dist < distance32)
+          return S_FALSE;
         
         unsigned lenSlot;
         HUFF_DEC(lenSlot, m_LenDecoder)

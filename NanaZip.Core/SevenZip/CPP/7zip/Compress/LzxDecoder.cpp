@@ -1478,6 +1478,8 @@ HRESULT CDecoder::Code_WithExceedReadWrite(const Byte *inData, size_t inSize, UI
 
 HRESULT CDecoder::SetParams2(unsigned numDictBits) throw()
 {
+  _pos = 0;
+  _overDict = false;
   if (numDictBits < kNumDictBits_Min ||
       numDictBits > kNumDictBits_Max)
     return E_INVALIDARG;
@@ -1501,8 +1503,6 @@ HRESULT CDecoder::Set_DictBits_and_Alloc(unsigned numDictBits) throw()
       z7_AlignedFree
         (_win);
       _winSize = 0;
-      _pos = 0;
-      _overDict = false;
       const size_t alloc_size = newWinSize + k_OutBufSize_Add;
       _win = (Byte *)
           // BigAlloc

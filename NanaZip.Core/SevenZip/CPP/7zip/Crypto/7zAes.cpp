@@ -259,12 +259,17 @@ Z7_COM7F_IMF(CDecoder::SetDecoderProperties2(const Byte *data, UInt32 size))
   const unsigned b0 = data[0];
   _key.NumCyclesPower = b0 & 0x3F;
   if ((b0 & 0xC0) == 0)
-    return size == 1 ? S_OK : E_INVALIDARG;
+  {
+    if (size != 1)
+      return E_INVALIDARG;
+  }
+  else
+  {
   if (size <= 1)
     return E_INVALIDARG;
 
   const unsigned b1 = data[1];
-  const unsigned saltSize = ((b0 >> 7) & 1) + (b1 >> 4);
+  const unsigned saltSize = (b0 >> 7) + (b1 >> 4);
   const unsigned ivSize   = ((b0 >> 6) & 1) + (b1 & 0x0F);
   
   if (size != 2 + saltSize + ivSize)
@@ -275,6 +280,7 @@ Z7_COM7F_IMF(CDecoder::SetDecoderProperties2(const Byte *data, UInt32 size))
     _key.Salt[i] = *data++;
   for (i = 0; i < ivSize; i++)
     _iv[i] = *data++;
+  }
   return (_key.NumCyclesPower <= k_NumCyclesPower_Supported_MAX
       || _key.NumCyclesPower == 0x3F) ? S_OK : E_NOTIMPL;
 }

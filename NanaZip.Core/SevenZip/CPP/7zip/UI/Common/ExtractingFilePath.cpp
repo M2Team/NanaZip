@@ -205,7 +205,7 @@ void Correct_FsPath(bool absIsAllowed, bool keepAndReplaceEmptyPrefixes, UString
 {
   unsigned i = 0;
 
-  if (absIsAllowed)
+  if (absIsAllowed && !parts.IsEmpty())
   {
     #if defined(_WIN32) && !defined(UNDER_CE)
     bool isDrive = false;

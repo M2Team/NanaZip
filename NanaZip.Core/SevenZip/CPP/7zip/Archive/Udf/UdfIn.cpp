@@ -555,7 +555,9 @@ HRESULT CInArchive::ReadFileItem(unsigned volIndex, unsigned fsIndex, const CLon
 
 // (fsIndex = -1) means that it's metadata file
 
-HRESULT CInArchive::ReadItem(unsigned volIndex, int fsIndex, const CLongAllocDesc &lad, bool isDir, int numRecurseAllowed)
+HRESULT CInArchive::ReadItem(const unsigned volIndex,
+    const int fsIndex, const CLongAllocDesc &lad,
+    const bool isDir, const int numRecurseAllowed)
 {
   if (Items.Size() >= kNumItemsMax)
     return S_FALSE;
@@ -567,7 +569,7 @@ HRESULT CInArchive::ReadItem(unsigned volIndex, int fsIndex, const CLongAllocDes
   if (size != vol.BlockSize)
     return S_FALSE;
 
-  CByteBuffer buf(size);
+  CByteArr buf(size);
   RINOK(ReadLad(volIndex, lad, buf))
 
   CTag tag;
@@ -680,6 +682,18 @@ HRESULT CInArchive::ReadItem(unsigned volIndex, int fsIndex, const CLongAllocDes
 
     if (!item.CheckChunkSizes() || !CheckItemExtents(volIndex, item))
       return S_FALSE;
+
+    if (item.Size)
+    {
+      const unsigned partitionRef = lad.Location.PartitionRef;
+      if (partitionRef >= vol.PartitionMaps.Size())
+        return S_FALSE;
+      const CPartition &part = Partitions[
+          vol.PartitionMaps[partitionRef].PartitionIndex];
+      if (item.Size > ((UInt64)part.Len << SecLogSize))
+        return S_FALSE;
+    }
+
     CByteBuffer buf2;
     RINOK(ReadFromFile(volIndex, item, buf2))
     item.Size = 0;
@@ -1204,7 +1218,7 @@ HRESULT CInArchive::Open2()
     {
       if (nextExtent.GetLen() < 512)
         return S_FALSE;
-      CByteBuffer buf2(nextExtent.GetLen());
+      CByteArr buf2(nextExtent.GetLen());
       RINOK(ReadLad(volIndex, nextExtent, buf2))
       const Byte *p = buf2;
       const size_t size = nextExtent.GetLen();

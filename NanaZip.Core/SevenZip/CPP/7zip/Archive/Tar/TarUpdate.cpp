@@ -511,7 +511,18 @@ HRESULT UpdateArchive(IInStream *inStream, ISequentialOutStream *outStream,
       {
         // memcpy(item.Magic, NFileHeader::NMagic::kEmpty, 8);
         
-        if (!symLink.IsEmpty())
+        AString hardLink;
+        if (symLink.IsEmpty())
+        {
+          RINOK(GetPropString(updateCallback, ui.IndexInClient, kpidHardLink, hardLink,
+              options.CodePage, options.UtfFlags, true))
+          if (!hardLink.IsEmpty())
+          {
+            item.LinkFlag = NFileHeader::NLinkFlag::kHardLink;
+            item.LinkName = hardLink;
+          }
+        }
+        if (!symLink.IsEmpty() || !hardLink.IsEmpty())
         {
           item.PackSize = 0;
           item.Size = 0;
@@ -519,8 +530,11 @@ HRESULT UpdateArchive(IInStream *inStream, ISequentialOutStream *outStream,
         else
         {
           if (ui.IsDir == existItem.IsDir())
+          {
             item.LinkFlag = existItem.LinkFlag;
-        
+            if (existItem.Is_HardLink() || existItem.Is_SymLink())
+              item.LinkName = existItem.LinkName;
+          }
           item.SparseBlocks = existItem.SparseBlocks;
           item.Size = existItem.Size;
           item.PackSize = existItem.PackSize;

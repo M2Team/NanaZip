@@ -300,8 +300,8 @@ HRESULT CInArchive::Open2(CDatabaseEx &db, const UInt64 * /* searchHeaderSizeLim
     ai.PerDataBlock_AreaSize = p[7];
     Skip(ai.PerCabinet_AreaSize);
   }
-  if (ai.IsTherePrev() && !ReadOtherArc(ai.PrevArc)) return false;
-  if (ai.IsThereNext() && !ReadOtherArc(ai.NextArc)) return false;
+  if (ai.IsTherePrev() && !ReadOtherArc(ai.PrevArc)) return S_FALSE;
+  if (ai.IsThereNext() && !ReadOtherArc(ai.NextArc)) return S_FALSE;
   
   unsigned i;
   db.Folders.ClearAndReserve(ai.NumFolders);

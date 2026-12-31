@@ -123,12 +123,15 @@ struct CDateTime
   Byte Second;
   Byte Hundredths;
   signed char GmtOffset; // min intervals from -48 (West) to +52 (East) recorded.
-  
-  bool NotSpecified() const { return Year == 0 && Month == 0 && Day == 0 &&
-      Hour == 0 && Minute == 0 && Second == 0 && GmtOffset == 0; }
+  bool Error;
+
+  /* bool NotSpecified() const { return Year == 0 && Month == 0 && Day == 0 &&
+      Hour == 0 && Minute == 0 && Second == 0 && GmtOffset == 0; } */
 
   bool GetFileTime(NWindows::NCOM::CPropVariant &prop) const
   {
+    if (Error)
+      return false;
     UInt64 v;
     const bool res = NWindows::NTime::GetSecondsSince1601(Year, Month, Day, Hour, Minute, Second, v);
     if (res)
@@ -187,21 +190,38 @@ struct CBootInitialEntry
 
 struct CVolumeDescriptor
 {
+  bool IsSuspRock;
+
+  CVolumeDescriptor(): IsSuspRock(false) {}
+
+  const char *GetSubTypeName() const
+  {
+    const char *s = "ISO 9660";
+    if (IsJoliet())
+      s = "Joliet";
+    else if (IsSuspRock)
+      s = "Rock Ridge";
+    return s;
+  }
+
   Byte VolFlags;
+
+  UInt16 VolumeSetSize;
+  UInt16 VolumeSequenceNumber; // the ordinal number of the volume in the Volume Set of which the volume is a member.
+  UInt16 LogicalBlockSize;
+
+  UInt32 VolumeSpaceSize; // the number of Logical Blocks in which the Volume Space of the volume is recorded
+
   Byte SystemId[32]; // a-characters. An identification of a system
                      // which can recognize and act upon the content of the Logical
                      // Sectors with logical Sector Numbers 0 to 15 of the volume.
   Byte VolumeId[32]; // d-characters. An identification of the volume.
-  UInt32 VolumeSpaceSize; // the number of Logical Blocks in which the Volume Space of the volume is recorded
   Byte EscapeSequence[32];
-  UInt16 VolumeSetSize;
-  UInt16 VolumeSequenceNumber; // the ordinal number of the volume in the Volume Set of which the volume is a member.
-  UInt16 LogicalBlockSize;
-  UInt32 PathTableSize;
-  UInt32 LPathTableLocation;
-  UInt32 LOptionalPathTableLocation;
-  UInt32 MPathTableLocation;
-  UInt32 MOptionalPathTableLocation;
+  // UInt32 PathTableSize;
+  // UInt32 LPathTableLocation;
+  // UInt32 LOptionalPathTableLocation;
+  // UInt32 MPathTableLocation;
+  // UInt32 MOptionalPathTableLocation;
   CDirRecord RootDirRecord;
   Byte VolumeSetId[128];
   Byte PublisherId[128];
@@ -291,7 +311,13 @@ public:
   bool TooBigMetadata;
   bool SelfLinkedDirs;
   bool IsSusp;
+  bool IsSusp_DetectMode;
+
+  bool IncorrectTimeStamp_Local;
+
   unsigned SuspSkipSize;
+
+  void Clear_DirParsingState();
 
 private:
   int _expand_BootEntries_index;

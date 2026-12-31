@@ -1408,7 +1408,8 @@ HRESULT CInArchive::Read_LocalItem_After_CdItem(CItemEx &item, bool &isAvail, bo
     CItemEx localItem;
     if (ReadUInt32() != NSignature::kLocalFileHeader)
       return S_FALSE;
-    ReadLocalItem(localItem);
+    if (!ReadLocalItem(localItem))
+      return S_FALSE;
     if (!AreItemsEqual(localItem, item))
       return S_FALSE;
     item.LocalFullHeaderSize = localItem.LocalFullHeaderSize;
@@ -2094,7 +2095,9 @@ HRESULT CInArchive::ReadLocals(CObjectVector<CItemEx> &items)
     
     try
     {
-      ReadLocalItem(item);
+      if (!ReadLocalItem(item))
+        return S_FALSE;
+
       item.FromLocal = true;
       bool isFinished = false;
 

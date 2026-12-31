@@ -35,7 +35,7 @@ namespace NWzAes {
       [CryptoSetPassword();] Init_and_CheckPassword();
 */
 
-const UInt32 kPasswordSizeMax = 99; // 128;
+const UInt32 kPasswordSizeMax = 1 << 14; // 99 in v26.06-
 
 const unsigned kSaltSizeMax = 16;
 const unsigned kPwdVerifSize = 2;

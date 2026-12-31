@@ -131,7 +131,9 @@ HRESULT CUnpacker::UnpackChunk(const unsigned method, const unsigned chunkSizeBi
     packBuf.EnsureCapacity(chunkSize + kAdditionalInputSize);
     if (!packBuf.Data)
       return E_OUTOFMEMORY;
-    RINOK(ReadStream_FALSE(inStream, packBuf.Data, inSize))
+    res = ReadStream_FALSE(inStream, packBuf.Data, inSize);
+    if (res == S_OK)
+    {
     memset(packBuf.Data + inSize, 0xff, kAdditionalInputSize);
 
     TotalPacked += inSize;
@@ -161,6 +163,7 @@ HRESULT CUnpacker::UnpackChunk(const unsigned method, const unsigned chunkSizeBi
       lzmsDecoder.Create_if_Empty();
       res = lzmsDecoder->Code(packBuf.Data, inSize, unpackBuf.Data, outSize);
       unpackedSize = lzmsDecoder->GetUnpackSize();
+    }
     }
   }
   
@@ -1504,6 +1507,8 @@ HRESULT CDatabase::FillAndCheck(const CObjectVector<CVolume> &volumes)
           if (si.PartNumber >= volumes.Size())
             return S_FALSE;
           IInStream *inStream = volumes[si.PartNumber].Stream;
+          if (!inStream)
+            return S_FALSE;
           RINOK(InStream_SeekSet(inStream, r.Offset))
           RINOK(ReadStream_FALSE(inStream, header64, kSolidHeaderSize))
           
@@ -1923,10 +1928,8 @@ HRESULT CDatabase::ExtractReparseStreams(const CObjectVector<CVolume> &volumes, 
       if (si.PartNumber >= volumes.Size())
         continue;
       const CVolume &vol = volumes[si.PartNumber];
-      /*
       if (!vol.Stream)
         continue;
-      */
       
       UInt32 digest[kHashSize / 4];
       HRESULT res = unpacker.UnpackData(vol.Stream, si.Resource, vol.Header, this, buf, digest);

@@ -837,6 +837,12 @@ Z7_COM7F_IMF(COutFileStream::Seek(Int64 offset, UInt32 seekOrigin, UInt64 *newPo
   const bool result = File.Seek(offset, seekOrigin, realNewPosition);
   if (newPosition)
     *newPosition = realNewPosition;
+  if (result && seekOrigin == STREAM_SEEK_CUR && offset)
+  {
+    ProcessedSize += (UInt64)offset;
+    // ThereWasSeekOperation = true;
+    // if (MaxPosition < ProcessedSize) MaxPosition = ProcessedSize;
+  }
   return ConvertBoolToHRESULT(result);
   
   #else
@@ -846,6 +852,12 @@ Z7_COM7F_IMF(COutFileStream::Seek(Int64 offset, UInt32 seekOrigin, UInt64 *newPo
     return GetLastError_HRESULT();
   if (newPosition)
     *newPosition = (UInt64)res;
+  if (seekOrigin == STREAM_SEEK_CUR && offset)
+  {
+    ProcessedSize += (UInt64)offset;
+    // ThereWasSeekOperation = true;
+    // if (MaxPosition < ProcessedSize) MaxPosition = ProcessedSize;
+  }
   return S_OK;
   
   #endif

@@ -2011,7 +2011,7 @@ struct CDatabase
   HRESULT OpenVolume(const CObjectMap &omap, const oid_t fs_oid);
   HRESULT Open2();
 
-  HRESULT GetAttrStream(IInStream *apfsInStream, const CVol &vol,
+  HRESULT GetAttrStream_Local_NoRef(IInStream *apfsInStream, const CVol &vol,
       const CAttr &attr, ISequentialInStream **stream);
 
   HRESULT GetAttrStream_dstream(IInStream *apfsInStream, const CVol &vol,
@@ -2142,6 +2142,11 @@ HRESULT CDatabase::ReadMap(UInt64 oid, bool noHeader,
     if (map.bti.node_count > kNumItemsMax)
       return S_FALSE;
     if (map.bti.key_count > kNumItemsMax)
+      return S_FALSE;
+    if (map.bti.node_count > sb.block_count)
+      return S_FALSE;
+    if (map.Subtype == OBJECT_TYPE_OMAP &&
+        (bti.fixed.key_size != 16 || bti.fixed.val_size != 16))
       return S_FALSE;
   }
   else
@@ -4176,7 +4181,7 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
             {
               const CAttr &attr = inode.Attrs[inode.ResourceIndex];
               forkSize = attr.GetSize();
-              GetAttrStream(_stream, vol, attr, &inStreamFork);
+              GetAttrStream_Local_NoRef(_stream, vol, attr, &inStreamFork);
             }
           }
           else
@@ -4327,7 +4332,8 @@ Z7_COM7F_IMF(CHandler::GetStream(UInt32 index, ISequentialInStream **stream))
     {
       CMyComPtr2<ISequentialInStream, CBufInStream> streamTemp;
       streamTemp.Create_if_Empty();
-      streamTemp->Init(attr.Data, attr.Data.Size(), (IInArchive *)this);
+      IInArchive *inArchive = this;
+      streamTemp->Init(attr.Data, attr.Data.Size(), inArchive);
       *stream = streamTemp.Detach();
       return S_OK;
     }
@@ -4371,7 +4377,7 @@ Z7_COM7F_IMF(CHandler::GetStream(UInt32 index, ISequentialInStream **stream))
 
 
 
-HRESULT CDatabase::GetAttrStream(IInStream *apfsInStream, const CVol &vol,
+HRESULT CDatabase::GetAttrStream_Local_NoRef(IInStream *apfsInStream, const CVol &vol,
     const CAttr &attr, ISequentialInStream **stream)
 {
   *stream = NULL;
@@ -4379,7 +4385,7 @@ HRESULT CDatabase::GetAttrStream(IInStream *apfsInStream, const CVol &vol,
   {
     CMyComPtr2<ISequentialInStream, CBufInStream> streamTemp;
     streamTemp.Create_if_Empty();
-    streamTemp->Init(attr.Data, attr.Data.Size(), (IInArchive *)this);
+    streamTemp->Init(attr.Data, attr.Data.Size()); // we don't send IUnknown reference here
     *stream = streamTemp.Detach();
     return S_OK;
   }

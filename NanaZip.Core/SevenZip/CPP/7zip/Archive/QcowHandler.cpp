@@ -550,6 +550,8 @@ HRESULT CHandler::Open2(IInStream *stream, IArchiveOpenCallback *openCallback)
 
   if (numTables)
   {
+    if (numTables > (fileSize >> (_numMidBits + 3)))
+      return S_FALSE;
     const size_t size = (size_t)numTables << (_numMidBits + 3);
     if (size >> (_numMidBits + 3) != numTables)
       return E_OUTOFMEMORY;

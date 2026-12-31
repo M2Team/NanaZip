@@ -423,7 +423,7 @@ void CItem::GetUnicodeString(UString &res, const AString &s, bool isComment, boo
           if (sb.CheckIzUnicode(s))
           {
             // const unsigned kIzUnicodeHeaderSize = 5;
-            if (Convert_UTF8_Buf_To_Unicode(
+            if (Convert_UTF8_Buf_To_Unicode_UString_flags(
                 (const char *)(const void *)(const Byte *)sb.Data + 5,
                 sb.Data.Size() - 5, res))
               return;

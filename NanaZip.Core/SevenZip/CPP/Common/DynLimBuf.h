@@ -35,6 +35,10 @@ public:
 
   CDynLimBuf &operator+=(char c) throw();
   CDynLimBuf &operator+=(const char *s) throw();
+  CDynLimBuf &operator+=(const AString &s) throw()
+  {
+    return operator+=(s.Ptr());
+  }
 };
 
 

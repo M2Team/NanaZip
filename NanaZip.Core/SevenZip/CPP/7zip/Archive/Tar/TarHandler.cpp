@@ -4,6 +4,7 @@
 
 #include "../../../Common/ComTry.h"
 #include "../../../Common/IntToString.h"
+#include "../../../Common/MyBuffer2.h"
 #include "../../../Common/StringConvert.h"
 #include "../../../Common/UTFConvert.h"
 
@@ -724,38 +725,44 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
     Int32 testMode, IArchiveExtractCallback *extractCallback))
 {
   COM_TRY_BEGIN
-  ISequentialInStream *stream = _seqStream;
-  const bool seqMode = (_stream == NULL);
-  if (!seqMode)
-    stream = _stream;
-
   const bool allFilesMode = (numItems == (UInt32)(Int32)-1);
   if (allFilesMode)
     numItems = _items.Size();
-  if (_stream && numItems == 0)
-    return S_OK;
-  UInt64 totalSize = 0;
-  UInt32 i;
-  for (i = 0; i < numItems; i++)
-    totalSize += _items[allFilesMode ? i : indices[i]].Get_UnpackSize();
-  RINOK(extractCallback->SetTotal(totalSize))
-
-  UInt64 totalPackSize;
-  totalSize = totalPackSize = 0;
-  
+  UInt64 totalSize;
+  const bool seqMode = (_stream == NULL);
+  if (!seqMode)
+  {
+    if (numItems == 0)
+      return S_OK;
+    totalSize = 0;
+    for (UInt32 i = 0; i < numItems; i++)
+      totalSize += _items[allFilesMode ? i : indices[i]].Get_UnpackSize();
+    RINOK(extractCallback->SetTotal(totalSize))
+  }
   CMyComPtr2_Create<ICompressProgressInfo, CLocalProgress> lps;
   lps->Init(extractCallback, false);
   CMyComPtr2_Create<ISequentialInStream, CLimitedSequentialInStream> inStream;
-  inStream->SetStream(stream);
-  CMyComPtr2_Create<ISequentialOutStream, CLimitedSequentialOutStream> outStreamSpec;
-
-  for (i = 0; ; i++)
   {
-    CLocalProgress *lps2 = lps.ClsPtr();
-    lps2->InSize = totalPackSize;
-    lps2->OutSize = totalSize;
-    RINOK(lps2->SetCur())
-    if (i >= numItems && !seqMode)
+    ISequentialInStream *streamLocal = _stream;
+    if (!streamLocal)
+      streamLocal = _seqStream;
+    inStream->SetStream(streamLocal);
+  }
+  CMyComPtr2_Create<ISequentialOutStream, CLimitedSequentialOutStream> outStreamSpec;
+  CAlignedBuffer zerosBuffer;
+  UInt64 totalSize_prev = 0;
+  UInt64 totalPackSize;
+  totalSize = totalPackSize = 0;
+
+  for (UInt32 i = 0; ; i++)
+  {
+    {
+      CLocalProgress *lps2 = lps.ClsPtr();
+      lps2->InSize = totalPackSize;
+      lps2->OutSize = totalSize;
+      RINOK(lps2->SetCur())
+    }
+    if (i >= numItems && (!allFilesMode || !seqMode))
       break;
     const UInt32 index = allFilesMode ? i : indices[i];
     const CItemEx *item;
@@ -773,86 +780,196 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
     Int32 askMode = testMode ?
         NExtract::NAskMode::kTest :
         NExtract::NAskMode::kExtract;
+    bool needStop = false;
     Int32 opRes = NExtract::NOperationResult::kOK;
     {
-    CMyComPtr<ISequentialOutStream> realOutStream;
-    RINOK(extractCallback->GetStream(index, &realOutStream, askMode))
-    const UInt64 unpackSize = item->Get_UnpackSize();
-    totalSize += unpackSize;
-    totalPackSize += item->Get_PackSize_Aligned();
-    if (item->IsDir())
-    {
-      RINOK(extractCallback->PrepareOperation(askMode))
-    }
-    else
-    {
-    bool skipMode = false;
-    if (!testMode && !realOutStream)
-    {
-      if (!seqMode)
+      CMyComPtr<ISequentialOutStream> realOutStream;
+      RINOK(extractCallback->GetStream(index, &realOutStream, askMode))
+      const UInt64 unpackSize = item->Get_UnpackSize();
+      totalSize += unpackSize;
+      const UInt64 packSize = item->Get_PackSize_Aligned();
+      if (seqMode)
+        _arc._phySize += packSize;
+      totalPackSize += packSize;
+      if (item->IsDir())
       {
-        /*
-        // GetStream() creates link.
-        // so we can show extracting info in GetStream() instead
-        if (item->Is_HardLink() ||
-            item->Is_SymLink())
-        {
-          RINOK(extractCallback->PrepareOperation(askMode))
-          RINOK(extractCallback->SetOperationResult(NExtract::NOperationResult::kOK))
-        }
-        */
-        continue;
-      }
-      skipMode = true;
-      askMode = NExtract::NAskMode::kSkip;
-    }
-    RINOK(extractCallback->PrepareOperation(askMode))
-
-    outStreamSpec->SetStream(realOutStream);
-    // realOutStream.Release();
-    outStreamSpec->Init(skipMode ? 0 : unpackSize, true);
-
-    CMyComPtr<ISequentialInStream> inStream2;
-    if (!item->Is_Sparse())
-      inStream2 = inStream;
-    else
-    {
-      const HRESULT hres = GetStream(index, &inStream2);
-      if (hres == E_NOTIMPL)
-        opRes = NExtract::NOperationResult::kHeadersError; // kUnsupportedMethod
-      else if (!inStream2)
-      {
-        opRes = NExtract::NOperationResult::kDataError;
-        // return E_FAIL;
-      }
-    }
-    if (opRes == NExtract::NOperationResult::kOK)
-    {
-      if (item->Is_SymLink())
-      {
-        RINOK(WriteStream(outStreamSpec, (const char *)item->LinkName, item->LinkName.Len()))
+        RINOK(extractCallback->PrepareOperation(askMode))
       }
       else
       {
-        if (!seqMode)
+        bool skipMode = false;
+        if (!testMode && !realOutStream)
         {
-          RINOK(InStream_SeekSet(_stream, item->Get_DataPos()))
+          if (!seqMode)
+          {
+            /*
+            // GetStream() creates link.
+            // so we can show extracting info in GetStream() instead
+            if (item->Is_HardLink() || item->Is_SymLink())
+            {
+              RINOK(extractCallback->PrepareOperation(askMode))
+              RINOK(extractCallback->SetOperationResult(NExtract::NOperationResult::kOK))
+            }
+            */
+            continue;
+          }
+          skipMode = true;
+          askMode = NExtract::NAskMode::kSkip;
         }
-        inStream->Init(item->Get_PackSize_Aligned());
-        RINOK(copyCoder.Code(inStream2, outStreamSpec, NULL, lps))
+        RINOK(extractCallback->PrepareOperation(askMode))
+          
+        outStreamSpec->SetStream(realOutStream);
+        outStreamSpec->Init(skipMode ? 0 : unpackSize, true); // overflowIsAllowed
+
+        if (item->Is_SymLink())
+        {
+          RINOK(WriteStream(outStreamSpec, (const char *)item->LinkName, item->LinkName.Len()))
+        }
+        else
+        {
+          if (!seqMode)
+          {
+            RINOK(InStream_SeekSet(_stream, item->Get_DataPos()))
+          }
+          inStream->Init(packSize);
+          
+          if (!item->Is_Sparse())
+          {
+            RINOK(copyCoder.Code(inStream, outStreamSpec, NULL, lps))
+            if (copyCoder.TotalSize != packSize)
+              opRes = NExtract::NOperationResult::kUnexpectedEnd;
+          }
+          else if (item->Method_Error)
+          {
+            opRes = NExtract::NOperationResult::kHeadersError; // kUnsupportedMethod
+            if (seqMode)
+            {
+              // We skip compressed data in inStream:
+              RINOK(copyCoder.Code(inStream, NULL, NULL, lps))
+              if (copyCoder.TotalSize != packSize)
+                opRes = NExtract::NOperationResult::kUnexpectedEnd;
+            }
+          }
+          else
+          {
+            /*
+            CMyComPtr<IOutStream> outStream2;
+            if (realOutStream)
+              realOutStream->QueryInterface(IID_IOutStream, (void **)&outStream2);
+            */
+#if 1
+            UInt64 offset = 0;
+            FOR_VECTOR(k, item->SparseBlocks)
+            {
+              const CSparseBlock &sb = item->SparseBlocks[k];
+              if (sb.Offset < offset)
+                return E_FAIL;
+              UInt64 num = sb.Offset - offset;
+              if (num)
+              {
+                // ---------- SPARSE Writing ----------
+                /*
+                if (outStream2)
+                {
+                  // it also requires that the callee set the file length after the last call to Seek()
+                  RINOK(outStream2->Seek((Int64)num, STREAM_SEEK_CUR, NULL))
+                  outStreamSpec->Skip_overflowIsAllowed(num);
+                }
+                else
+                */
+                if (!realOutStream)
+                  outStreamSpec->Skip_overflowIsAllowed(num);
+                else
+                {
+                  const size_t k_BufferSize = 1u << 16;
+                  if (!zerosBuffer.IsAllocated())
+                  {
+                    zerosBuffer.Alloc(k_BufferSize);
+                    if (!zerosBuffer.IsAllocated())
+                      return E_OUTOFMEMORY;
+                    memset(zerosBuffer, 0, k_BufferSize);
+                  }
+                  do
+                  {
+                    UInt32 curSize = k_BufferSize;
+                    if (curSize > num)
+                      curSize = (UInt32)num;
+                    UInt32 processedSizeLoc = 0;
+                    const HRESULT res = outStreamSpec.Interface()->Write(
+                        zerosBuffer, curSize, &processedSizeLoc);
+                    RINOK(res)
+                    if (processedSizeLoc == 0)
+                      return E_FAIL;
+                    num -= processedSizeLoc;
+                    CLocalProgress *lps2 = lps.ClsPtr();
+                    lps2->OutSize += processedSizeLoc;
+                    if (lps2->OutSize - totalSize_prev >= (1 << 24))
+                    {
+                      totalSize_prev = lps2->OutSize;
+                      RINOK(lps2->SetCur())
+                    }
+                  }
+                  while (num);
+                }
+                offset = sb.Offset;
+              } // end of Sparse Writing
+              
+              UInt64 const sb_PackSize = (sb.Size + 0x1ff) & ~(UInt64)0x1ff;
+              inStream->Init(sb_PackSize);
+              RINOK(copyCoder.Code(inStream, outStreamSpec, NULL, lps))
+              if (copyCoder.TotalSize != sb_PackSize)
+              {
+                opRes = NExtract::NOperationResult::kUnexpectedEnd;
+                break;
+              }
+              {
+                CLocalProgress *lps2 = lps.ClsPtr();
+                lps2->InSize += copyCoder.TotalSize;
+                lps2->OutSize += sb.Size;
+                if (lps2->OutSize - totalSize_prev >= (1 << 24))
+                {
+                  totalSize_prev = lps2->OutSize;
+                  RINOK(lps2->SetCur())
+                }
+              }
+              offset += sb.Size;
+              if (unpackSize < offset) // is not expected for good archive
+              {
+                opRes = NExtract::NOperationResult::kDataError;
+                if (seqMode)
+                  needStop = true;
+                break;
+              }
+            } // end of SparseBlocks[] loop processing
+
+            // (unpackSize == offset) is expected here
+#else
+            // ----- alternative sparse processing to test GetStream()
+            CMyComPtr<ISequentialInStream> inStream2;
+            const HRESULT hres = GetStream(index, &inStream2);
+            if (hres == E_NOTIMPL) // (item.Method_Error)
+              opRes = NExtract::NOperationResult::kHeadersError; // kUnsupportedMethod
+            else if (!inStream2)
+              opRes = NExtract::NOperationResult::kUnsupportedMethod;
+            else
+              RINOK(copyCoder.Code(inStream2, outStreamSpec, NULL, lps))
+#endif
+          }
+        } // end of non-Symlink processing
+        if (opRes == NExtract::NOperationResult::kOK
+            && outStreamSpec->GetRem() != 0)
+          opRes = NExtract::NOperationResult::kDataError;
+      } // end of file processing
+      if (seqMode)
+      {
+        _latestIsRead = false;
+        _curIndex++;
       }
-      if (outStreamSpec->GetRem() != 0)
-        opRes = NExtract::NOperationResult::kDataError;
-    }
-    if (seqMode)
-    {
-      _latestIsRead = false;
-      _curIndex++;
     }
     outStreamSpec->ReleaseStream();
-    }
-    }
     RINOK(extractCallback->SetOperationResult(opRes))
+    if (needStop || (opRes == NExtract::NOperationResult::kUnexpectedEnd && seqMode))
+      break;
   }
   return S_OK;
   COM_TRY_END
@@ -972,7 +1089,10 @@ Z7_COM7F_IMF(CSparseStream::Seek(Int64 offset, UInt32 seekOrigin, UInt64 *newPos
 Z7_COM7F_IMF(CHandler::GetStream(UInt32 index, ISequentialInStream **stream))
 {
   COM_TRY_BEGIN
-  
+  *stream = NULL;
+  if (!_stream)
+    return S_OK;
+
   const CItemEx &item = _items[index];
 
   if (item.Is_Sparse())

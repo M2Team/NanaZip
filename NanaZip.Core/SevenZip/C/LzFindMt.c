@@ -5,13 +5,11 @@
 
 // #include <stdio.h>
 
-#include "CpuArch.h"
-
 #include "LzHash.h"
 #include "LzFindMt.h"
+#include "CpuArch.h"
 
 // #define LOG_ITERS
-
 // #define LOG_THREAD
 
 #ifdef LOG_THREAD
@@ -20,6 +18,146 @@
 #else
 #define PRF(x)
 #endif
+
+#define kMtHashBlockSize  ((UInt32)1 << 17)
+#define kMtHashNumBlocks  (1 << 1)
+#define kMtBtBlockSize    ((UInt32)1 << 16)
+#define kMtBtNumBlocks    (1 << 4)
+
+#define GET_HASH_BLOCK_OFFSET(i)  (((i) & (kMtHashNumBlocks - 1)) * kMtHashBlockSize)
+#define GET_BT_BLOCK_OFFSET(i)    (((i) & (kMtBtNumBlocks - 1)) * kMtBtBlockSize)
+
+#define kHashBufferSize (kMtHashBlockSize * kMtHashNumBlocks)
+#define kBtBufferSize   (kMtBtBlockSize * kMtBtNumBlocks)
+
+#define CTR_RESERVE   4  // > 0 is required
+#define CTR_VAL_STOP  (1 << 24)
+#define CTR_VAL_EXIT  (1 << 30)
+
+#if CTR_VAL_EXIT / 3 < CTR_VAL_STOP || CTR_RESERVE <= 0 \
+    || kMtHashNumBlocks + CTR_RESERVE >= CTR_VAL_STOP \
+    || kMtBtNumBlocks   + CTR_RESERVE >= CTR_VAL_STOP
+  #error Stop_Compiling_Bad_LzFindMt_CTR
+#endif
+
+/*
+386 : xchg         : WinNT3.5 / Win95 : InterlockedExchange
+486 : LOCK XADD    : WinNT4.0 / Win98:  InterlockedExchangeAdd
+486 : LOCK CMPXCHG : WinNT4.0 / Win98:  InterlockedCompareExchange
+*/
+
+#if Z7_has_builtin(__atomic_load_n) || \
+    (defined(__GNUC__) && !defined(__clang__) && \
+    (__GNUC__ > 4 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 7)))
+  #define HAS_BUILTIN_ATOMIC_LOAD_N
+#endif
+
+#if 1 && defined(HAS_BUILTIN_ATOMIC_LOAD_N)
+  #define LOAD_INT32_ACQUIRE(p)       __atomic_load_n(p, __ATOMIC_ACQUIRE)
+  #define WRITE_INT32_NO_FENCE(p, v)  __atomic_store_n(p, v, __ATOMIC_RELAXED);
+
+#elif 1 && defined(WDK_NTDDI_VERSION) && (WDK_NTDDI_VERSION >= 0x06020000)
+  // HAS_WINSDK_READ_ACQUIRE
+  #define LOAD_INT32_ACQUIRE(p)   ReadAcquire(p)
+  // MSVC for x64 : doesn't reorder WriteNoFence() instructions
+  #define WRITE_INT32_NO_FENCE(p, v)  { WriteNoFence(p, v); }
+
+#elif 0 && (defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L) && !defined(__STDC_NO_ATOMICS__))
+  #include <stdatomic.h>
+  #define LOAD_INT32_ACQUIRE(p) \
+      atomic_load_explicit((const _Atomic int *)(p), memory_order_acquire)
+
+#elif 0 && defined(MY_CPU_ARM64)
+    // #include <intrin.h>
+    #define LOAD_INT32_ACQUIRE(p)  \
+        ((LONG)__ldar32((unsigned __int32 volatile *)p))
+
+#elif 1 && defined (_MSC_VER) && \
+      (defined(MY_CPU_X86_OR_AMD64) || defined(MY_CPU_IA64))
+    #if 1 && _MSC_VER >= 1400
+        // #include <intrin.h>
+        // #pragma intrinsic(_ReadWriteBarrier)
+        #define LEGACY_MSVC_COMPILER_BARRIER { _ReadWriteBarrier(); }
+    #elif 0 && _MSC_VER >= 1300 && defined(MY_CPU_IA64)
+        // void _ReadWriteBarrier(void);
+        // #pragma intrinsic(_ReadWriteBarrier)
+        #define LEGACY_MSVC_COMPILER_BARRIER { _ReadWriteBarrier(); }
+    #elif defined(MY_CPU_IA64)
+        #define LEGACY_MSVC_COMPILER_BARRIER { __mf(); }
+    #elif defined(MY_CPU_X86)
+        static __inline void vc6_compiler_barrier(void) { __asm { nop } }
+        #define LEGACY_MSVC_COMPILER_BARRIER { vc6_compiler_barrier(); }
+    #elif 1
+        #define LEGACY_MSVC_COMPILER_BARRIER
+    #endif
+  
+    #ifdef LEGACY_MSVC_COMPILER_BARRIER
+      static Z7_NO_INLINE LONG My_ReadAcquire(const volatile LONG *p)
+        { LONG v = *p;  LEGACY_MSVC_COMPILER_BARRIER  return v; }
+      #define LOAD_INT32_ACQUIRE(p)  My_ReadAcquire(p)
+    #endif
+
+#elif 0
+  #define LOAD_INT32_ACQUIRE(p)   (*(const LONG volatile *)(p))
+#elif 0
+  #define LOAD_INT32_ACQUIRE(p)   (*(p))
+#endif
+
+
+#if 1 && !defined(LOAD_INT32_ACQUIRE)
+  // it works, but it changes variable! We want read access instead.
+  #define LOAD_INT32_ACQUIRE(p)   InterlockedExchangeAdd(p, 0)
+#endif
+
+
+#ifndef WRITE_INT32_NO_FENCE
+  // #define WRITE_INT32_NO_FENCE(p, v)  { InterlockedExchange(p, v); }
+  #define WRITE_INT32_NO_FENCE(p, v)  { *(LONG volatile *)(p) = (v); }
+#endif
+
+
+
+#define SYNC_PRODUCER_WAIT_START(p, str) \
+{ \
+  LONG prev; \
+  PRF(printf("\n" str " WaitStart\n");) \
+  { \
+    Event_Wait(&p->canStart); \
+    prev = LOAD_INT32_ACQUIRE(&p->ctr_Free); \
+  } \
+  PRF(printf("\n" str " WaitStart : after : prev = %x\n", (int)prev);) \
+  if (prev >= CTR_VAL_EXIT - CTR_RESERVE) return; \
+}
+
+
+/*
+   CTR_VAL_EXIT is not expected in SYNC_PRODUCER_WAIT_BLOCK(),
+   because consumer sends CTR_VAL_EXIT only when both threads are in stopped state.
+   But we can use optional CTR_VAL_EXIT check for case of unexpected failure.
+*/
+#define SYNC_PRODUCER_WAIT_BLOCK(p, str) \
+{ \
+  LONG prev = InterlockedExchangeAdd(&p->ctr_Free, -1); \
+  PRF(printf("\n" str " WaitBlock : prev = %x\n", (int)prev)); \
+  if (prev == 0) \
+  { \
+    Event_Wait(&p->canStart); \
+    prev = LOAD_INT32_ACQUIRE(&p->ctr_Free); \
+    PRF(printf("\n" str " WaitBlock : after : prev = %x\n", (int)prev)); \
+  } \
+  if (prev >= CTR_VAL_EXIT - CTR_RESERVE) return; /* optional */ \
+  if (prev >= CTR_VAL_STOP - CTR_RESERVE) break; \
+}
+  
+
+#define SYNC_PRODUCER_RELEASES(p) \
+{ \
+  const LONG prev = InterlockedExchangeAdd(&p->ctr_Filled, 1); \
+  if (prev == -1) \
+    Event_Set(&p->wasStopped); \
+}
+
+
 
 #ifdef LOG_ITERS
 #include <stdio.h>
@@ -30,16 +168,6 @@ extern UInt64 g_NumIters_Bytes;
 #else
 #define LOG_ITER(x)
 #endif
-
-#define kMtHashBlockSize ((UInt32)1 << 17)
-#define kMtHashNumBlocks (1 << 1)
-
-#define GET_HASH_BLOCK_OFFSET(i)  (((i) & (kMtHashNumBlocks - 1)) * kMtHashBlockSize)
-
-#define kMtBtBlockSize ((UInt32)1 << 16)
-#define kMtBtNumBlocks (1 << 4)
-
-#define GET_BT_BLOCK_OFFSET(i)  (((i) & (kMtBtNumBlocks - 1)) * (size_t)kMtBtBlockSize)
 
 /*
   HASH functions:
@@ -91,8 +219,6 @@ static void MtSync_Construct(CMtSync *p)
   Thread_CONSTRUCT(&p->thread)
   Event_Construct(&p->canStart);
   Event_Construct(&p->wasStopped);
-  Semaphore_Construct(&p->freeSemaphore);
-  Semaphore_Construct(&p->filledSemaphore);
 }
 
 
@@ -119,16 +245,19 @@ static void MtSync_Construct(CMtSync *p)
 
 
 Z7_NO_INLINE
-static UInt32 MtSync_GetNextBlock(CMtSync *p)
+static UInt32 MtSync_GetNextBlock(CMtSync *p, const LONG numBlocksMax)
 {
-  UInt32 numBlocks = 0;
-  if (p->needStart)
+  UInt32 blockIndex = 0;
+    PRF(printf("\nMtSync_GetNextBlock %p numBlocksMax = %u\n", (void *)p, (unsigned)numBlocksMax));
+  if (!p->wasStarted)
   {
     BUFFER_MUST_BE_UNLOCKED(p)
+    p->wasStarted = True;
     p->numProcessedBlocks = 1;
-    p->needStart = False;
-    p->stopWriting = False;
-    p->exit = False;
+
+    WRITE_INT32_NO_FENCE(&p->ctr_Free, numBlocksMax)
+    WRITE_INT32_NO_FENCE(&p->ctr_Filled, 0)
+    
     Event_Reset(&p->wasStopped);
     Event_Set(&p->canStart);
   }
@@ -136,26 +265,37 @@ static UInt32 MtSync_GetNextBlock(CMtSync *p)
   {
     UNLOCK_BUFFER(p)
     // we free current block
-    numBlocks = p->numProcessedBlocks++;
-    Semaphore_Release1(&p->freeSemaphore);
+    blockIndex = p->numProcessedBlocks;
+    p->numProcessedBlocks = blockIndex + 1;
+    {
+      const LONG prev = InterlockedExchangeAdd(&p->ctr_Free, 1);
+      if (prev == -1)
+        Event_Set(&p->canStart);
+    }
   }
 
   // buffer is UNLOCKED here
-  Semaphore_Wait(&p->filledSemaphore);
+  PRF(printf("\nMtSync_GetNextBlock() : before InterlockedExchangeAdd\n"));
+  {
+    const LONG prev = InterlockedExchangeAdd(&p->ctr_Filled, -1);
+    PRF(printf("\nMtSync_GetNextBlock() : prev = %d\n", (int)prev));
+    if (prev == 0)
+      Event_Wait(&p->wasStopped);
+    PRF(printf("\nMtSync_GetNextBlock() : after\n");)
+  }
+
   LOCK_BUFFER(p)
-  return numBlocks;
+  return blockIndex;
 }
 
-
-/* if Writing (Processing) thread was started, we must call MtSync_StopWriting() */
 
 Z7_NO_INLINE
 static void MtSync_StopWriting(CMtSync *p)
 {
-  if (!Thread_WasCreated(&p->thread) || p->needStart)
+  if (!Thread_WasCreated(&p->thread) || !p->wasStarted)
     return;
 
-    PRF(printf("\nMtSync_StopWriting %p\n", p));
+    PRF(printf("\nMtSync_StopWriting %p\n", (void *)p));
 
   if (p->csWasEntered)
   {
@@ -164,42 +304,37 @@ static void MtSync_StopWriting(CMtSync *p)
        And we restore default UNLOCKED state for stopped thread */
     UNLOCK_BUFFER(p)
   }
-
-  /* We send (p->stopWriting) message and release freeSemaphore
-     to free current block.
-     So the thread will see (p->stopWriting) at some
-     iteration after Wait(freeSemaphore).
-     The thread doesn't need to fill all avail free blocks,
-     so we can get fast thread stop.
-  */
-
-  p->stopWriting = True;
-  Semaphore_Release1(&p->freeSemaphore); // check semaphore count !!!
-
-    PRF(printf("\nMtSync_StopWriting %p : Event_Wait(&p->wasStopped)\n", p));
+  {
+    const LONG prev = InterlockedExchangeAdd(&p->ctr_Free, CTR_VAL_STOP);
+    if (prev == -1)
+      Event_Set(&p->canStart);
+  }
+    PRF(printf("\nMtSync_StopWriting %p : Event_Wait(&p->wasStopped)\n", (void *)p));
   Event_Wait(&p->wasStopped);
-    PRF(printf("\nMtSync_StopWriting %p : Event_Wait() finsihed\n", p));
-
-  /* 21.03 : we don't restore samaphore counters here.
-     We will recreate and reinit samaphores in next start */
-
-  p->needStart = True;
+    PRF(printf("\nMtSync_StopWriting %p : Event_Wait() finished\n", (void *)p));
+  p->wasStarted = False;
 }
 
 
 Z7_NO_INLINE
 static void MtSync_Destruct(CMtSync *p)
 {
-    PRF(printf("\nMtSync_Destruct %p\n", p));
+    PRF(printf("\nMtSync_Destruct %p\n", (void *)p));
   
   if (Thread_WasCreated(&p->thread))
   {
     /* we want thread to be in Stopped state before sending EXIT command.
        note: stop(btSync) will stop (htSync) also */
     MtSync_StopWriting(p);
-    /* thread in Stopped state here : (p->needStart == true) */
-    p->exit = True;
-    // if (p->needStart)  // it's (true)
+    /*
+      (p->wasStarted == false)
+      both threads are in Stopped state.
+      So we use WRITE_INT32_NO_FENCE()
+      instead of InterlockedExchangeAdd()
+    */
+    WRITE_INT32_NO_FENCE(&p->ctr_Free, CTR_VAL_EXIT)
+    // WRITE_INT32_NO_FENCE(&p->ctr_Filled, 0) // optional : it's not used be producer after CTR_VAL_EXIT
+    // InterlockedExchangeAdd(&p->ctr_Free, CTR_VAL_EXIT);
     Event_Set(&p->canStart);  // we send EXIT command to thread
     Thread_Wait_Close(&p->thread);  // we wait thread finishing
   }
@@ -213,8 +348,6 @@ static void MtSync_Destruct(CMtSync *p)
 
   Event_Close(&p->canStart);
   Event_Close(&p->wasStopped);
-  Semaphore_Close(&p->freeSemaphore);
-  Semaphore_Close(&p->filledSemaphore);
 
   p->wasCreated = False;
 }
@@ -226,37 +359,32 @@ static void MtSync_Destruct(CMtSync *p)
 
 
 // call it before each new file (when new starting is required):
-Z7_NO_INLINE
-static SRes MtSync_Init(CMtSync *p, UInt32 numBlocks)
+static SRes MtSync_Init(CMtSync *p)
 {
-  WRes wres;
   // BUFFER_MUST_BE_UNLOCKED(p)
-  if (!p->needStart || p->csWasEntered)
+  if (p->wasStarted || p->csWasEntered)
     return SZ_ERROR_FAIL;
-  wres = Semaphore_OptCreateInit(&p->freeSemaphore, numBlocks, numBlocks);
-  if (wres == 0)
-    wres = Semaphore_OptCreateInit(&p->filledSemaphore, 0, numBlocks);
-  return MY_SRes_HRESULT_FROM_WRes(wres);
+  return SZ_OK;
 }
 
 
 static WRes MtSync_Create_WRes(CMtSync *p, THREAD_FUNC_TYPE startAddress, void *obj)
 {
   WRes wres;
-
   if (p->wasCreated)
     return SZ_OK;
 
   RINOK_THREAD(CriticalSection_Init(&p->cs))
   p->csWasInitialized = True;
   p->csWasEntered = False;
+  p->wasStarted = False;
+#if 0 // 1 : for optional clearing
+  WRITE_INT32_NO_FENCE(&p->ctr_Free, 0)
+  WRITE_INT32_NO_FENCE(&p->ctr_Filled, 0)
+#endif
 
   RINOK_THREAD(AutoResetEvent_CreateNotSignaled(&p->canStart))
   RINOK_THREAD(AutoResetEvent_CreateNotSignaled(&p->wasStopped))
-
-  p->needStart = True;
-  p->exit = True;  /* p->exit is unused before (canStart) Event.
-     But in case of some unexpected code failure we will get fast exit from thread */
 
   // return ERROR_TOO_MANY_POSTS; // for debug
   // return EINVAL; // for debug
@@ -445,31 +573,22 @@ DEF_GetHeads(5b, (crc[p[0]] ^ (crc[p[4]] << kLzHash_CrcShift_1) ^ GetUi24hi_from
 #endif
  
 
-static void HashThreadFunc(CMatchFinderMt *mt)
+static void HashThreadFunc(CMatchFinderMt * const mt)
 {
-  CMtSync *p = &mt->hashSync;
-    PRF(printf("\nHashThreadFunc\n"));
+  CMtSync * const p = &mt->hashSync;
+    PRF(printf("\n    HashThreadFunc\n"));
   
   for (;;)
   {
     UInt32 blockIndex = 0;
-      PRF(printf("\nHashThreadFunc : Event_Wait(&p->canStart)\n"));
-    Event_Wait(&p->canStart);
-      PRF(printf("\nHashThreadFunc : Event_Wait(&p->canStart) : after \n"));
-    if (p->exit)
-    {
-      PRF(printf("\nHashThreadFunc : exit \n"));
-      return;
-    }
-
+    SYNC_PRODUCER_WAIT_START(p, "    Hash")
     MatchFinder_Init_HighHash(MF(mt));
 
     for (;;)
     {
-      PRF(printf("Hash thread block = %d pos = %d\n", (unsigned)blockIndex, mt->MatchFinder->pos));
-
+      PRF(printf("    Hash_block=%3u pos=%8u\n", (unsigned)blockIndex, (unsigned)mt->MatchFinder->pos));
       {
-        CMatchFinder *mf = MF(mt);
+        CMatchFinder * const mf = MF(mt);
         if (MatchFinder_NeedMove(mf))
         {
           CriticalSection_Enter(&mt->btSync.cs);
@@ -487,23 +606,16 @@ static void HashThreadFunc(CMatchFinderMt *mt)
           continue;
         }
 
-        Semaphore_Wait(&p->freeSemaphore);
-
-        if (p->exit) // exit is unexpected here. But we check it here for some failure case
-          return;
-
-        // for faster stop : we check (p->stopWriting) after Wait(freeSemaphore)
-        if (p->stopWriting)
-          break;
-
+        SYNC_PRODUCER_WAIT_BLOCK(p, "    Hash")
         MatchFinder_ReadIfRequired(mf);
         {
-          UInt32 *heads = mt->hashBuf + GET_HASH_BLOCK_OFFSET(blockIndex++);
+          UInt32 * const heads = mt->hashBuf + GET_HASH_BLOCK_OFFSET(blockIndex++);
           UInt32 num = Inline_MatchFinder_GetNumAvailableBytes(mf);
           heads[0] = 2;
           heads[1] = num;
-
-          /* heads[1] contains the number of avail bytes:
+          /*
+             heads[0] : the number of filled words in this block
+             heads[1] : the number of avail bytes:
              if (avail < mf->numHashBytes) :
              {
                it means that stream was finished
@@ -517,7 +629,6 @@ static void HashThreadFunc(CMatchFinderMt *mt)
                HASH_THREAD and BT_TREAD must move position for (heads[0] - 2) bytes;
              }
           */
-
           if (num >= mf->numHashBytes)
           {
             num = num - mf->numHashBytes + 1;
@@ -539,11 +650,9 @@ static void HashThreadFunc(CMatchFinderMt *mt)
           mf->buffer += num;
         }
       }
-
-      Semaphore_Release1(&p->filledSemaphore);
+      SYNC_PRODUCER_RELEASES(p)
     } // for() processing end
 
-    // p->numBlocks_Sent = blockIndex;
     Event_Set(&p->wasStopped);
   } // for() thread end
 }
@@ -611,13 +720,20 @@ static void BtGetMatches(CMatchFinderMt *p, UInt32 *d)
       // MatchFinderMt_GetNextBlock_Hash(p);
       UInt32 avail;
       {
-        const UInt32 bi = MtSync_GetNextBlock(&p->hashSync);
+        const UInt32 bi = MtSync_GetNextBlock(&p->hashSync, kMtHashNumBlocks);
         const UInt32 k = GET_HASH_BLOCK_OFFSET(bi);
         const UInt32 *h = p->hashBuf + k;
         avail = h[1];
         p->hashBufPosLimit = k + h[0];
         p->hashNumAvail = avail;
         p->hashBufPos = k + 2;
+        if (p->hashBufPosLimit - p->hashBufPos > kMtHashBlockSize - 2)
+        {
+          // INTERNAL FAILURE
+          p->failure_BT = True;
+          d[0] = 0;
+          return;
+        }
       }
 
       {
@@ -737,26 +853,6 @@ static void BtGetMatches(CMatchFinderMt *p, UInt32 *d)
 }
 
 
-static void BtFillBlock(CMatchFinderMt *p, UInt32 globalBlockIndex)
-{
-  CMtSync *sync = &p->hashSync;
-  
-  BUFFER_MUST_BE_UNLOCKED(sync)
-  
-  if (!sync->needStart)
-  {
-    LOCK_BUFFER(sync)
-  }
-  
-  BtGetMatches(p, p->btBuf + GET_BT_BLOCK_OFFSET(globalBlockIndex));
-  
-  /* We suppose that we have called GetNextBlock() from start.
-     So buffer is LOCKED */
-
-  UNLOCK_BUFFER(sync)
-}
-
-
 Z7_NO_INLINE
 static void BtThreadFunc(CMatchFinderMt *mt)
 {
@@ -764,31 +860,25 @@ static void BtThreadFunc(CMatchFinderMt *mt)
   for (;;)
   {
     UInt32 blockIndex = 0;
-    Event_Wait(&p->canStart);
+    SYNC_PRODUCER_WAIT_START(p, "  Bt")
 
     for (;;)
     {
-        PRF(printf("  BT thread block = %d  pos = %d\n", (unsigned)blockIndex, mt->pos));
-      /* (p->exit == true) is possible after (p->canStart) at first loop iteration
-         and is unexpected after more Wait(freeSemaphore) iterations */
-      if (p->exit)
-        return;
-
-      Semaphore_Wait(&p->freeSemaphore);
-      
-      // for faster stop : we check (p->stopWriting) after Wait(freeSemaphore)
-      if (p->stopWriting)
-        break;
-
-      BtFillBlock(mt, blockIndex++);
-      
-      Semaphore_Release1(&p->filledSemaphore);
+      PRF(printf("  BT thread block = %d  pos = %d\n", (unsigned)blockIndex, mt->pos));
+      SYNC_PRODUCER_WAIT_BLOCK(p, "  Bt")
+      {
+        CMtSync *hashSync = &mt->hashSync;
+        BUFFER_MUST_BE_UNLOCKED(hashSync)
+        if (hashSync->wasStarted)
+          LOCK_BUFFER(hashSync)
+        BtGetMatches(mt, mt->btBuf + GET_BT_BLOCK_OFFSET(blockIndex++));
+        UNLOCK_BUFFER(hashSync)
+      }
+      SYNC_PRODUCER_RELEASES(p)
     }
 
     // we stop HASH_THREAD here
     MtSync_StopWriting(&mt->hashSync);
-
-    // p->numBlocks_Sent = blockIndex;
     Event_Set(&p->wasStopped);
   }
 }
@@ -822,7 +912,7 @@ void MatchFinderMt_Destruct(CMatchFinderMt *p, ISzAllocPtr alloc)
   MatchFinderMt_ReleaseStream(p);
 
   MtSync_Destruct(&p->btSync);
-  MtSync_Destruct(&p->hashSync);
+  MtSync_Destruct(&p->hashSync); // we send event from main thread instead of bt thread.
 
   LOG_ITER(
   printf("\nTree %9d * %7d iter = %9d = sum  :  bytes = %9d\n",
@@ -834,10 +924,6 @@ void MatchFinderMt_Destruct(CMatchFinderMt *p, ISzAllocPtr alloc)
 
   MatchFinderMt_FreeMem(p, alloc);
 }
-
-
-#define kHashBufferSize (kMtHashBlockSize * kMtHashNumBlocks)
-#define kBtBufferSize (kMtBtBlockSize * kMtBtNumBlocks)
 
 
 static THREAD_FUNC_DECL HashThreadFunc2(void *p) { HashThreadFunc((CMatchFinderMt *)p);  return 0; }
@@ -880,8 +966,8 @@ SRes MatchFinderMt_Create(CMatchFinderMt *p, UInt32 historySize, UInt32 keepAddB
 
 SRes MatchFinderMt_InitMt(CMatchFinderMt *p)
 {
-  RINOK(MtSync_Init(&p->hashSync, kMtHashNumBlocks))
-  return MtSync_Init(&p->btSync, kMtBtNumBlocks);
+  RINOK(MtSync_Init(&p->hashSync))
+  return MtSync_Init(&p->btSync);
 }
 
 
@@ -957,7 +1043,7 @@ static UInt32 MatchFinderMt_GetNextBlock_Bt(CMatchFinderMt *p)
     p->btBufPos = p->failureBuf;
   else
   {
-    const UInt32 bi = MtSync_GetNextBlock(&p->btSync);
+    const UInt32 bi = MtSync_GetNextBlock(&p->btSync, kMtBtNumBlocks);
     const UInt32 *bt = p->btBuf + GET_BT_BLOCK_OFFSET(bi);
     {
       const UInt32 numItems = bt[0];

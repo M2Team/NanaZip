@@ -66,7 +66,7 @@ ELF Structure example:
   So (VaSize > Size) for that segment.
 
   Segments can be unsorted (by offset) in table.
-  Top level segments has Type=PT_LOAD : "Loadable segment".
+  Top level segments have Type=PT_LOAD : "Loadable segment".
   Top level segments usually are aligned for page size (4 KB).
   Another segments (non PT_LOAD segments) are inside PT_LOAD segments.
 
@@ -79,20 +79,8 @@ ELF Structure example:
   So (VA-offset) value can increase by 4 KB step.
 */
 
-#define ELF_CLASS_32 1
-#define ELF_CLASS_64 2
-
-#define ELF_DATA_2LSB 1
-#define ELF_DATA_2MSB 2
-
 static const unsigned kHeaderSize32 = 0x34;
 static const unsigned kHeaderSize64 = 0x40;
-
-static const unsigned kSegmentSize32 = 0x20;
-static const unsigned kSegmentSize64 = 0x38;
-
-static const unsigned kSectionSize32 = 0x28;
-static const unsigned kSectionSize64 = 0x40;
 
 struct CHeader
 {
@@ -100,11 +88,8 @@ struct CHeader
   bool Be;
   Byte Os;
   Byte AbiVer;
-
   UInt16 Type;
   UInt16 Machine;
-  // UInt32 Version;
-
   // UInt64 EntryVa;
   UInt64 ProgOffset;
   UInt64 SectOffset;
@@ -127,15 +112,15 @@ bool CHeader::Parse(const Byte *p)
 {
   switch (p[4])
   {
-    case ELF_CLASS_32: Mode64 = false; break;
-    case ELF_CLASS_64: Mode64 = true; break;
+    case 1: Mode64 = false; break;
+    case 2: Mode64 = true; break;
     default: return false;
   }
   bool be;
   switch (p[5])
   {
-    case ELF_DATA_2LSB: be = false; break;
-    case ELF_DATA_2MSB: be = true; break;
+    case 1: be = false; break;
+    case 2: be = true; break;
     default: return false;
   }
   Be = be;
@@ -143,7 +128,7 @@ bool CHeader::Parse(const Byte *p)
     return false;
   Os = p[7];
   // AbiVer = p[8];
-  for (int i = 9; i < 16; i++)
+  for (size_t i = 9; i < 16; i++)
     if (p[i] != 0)
       return false;
 
@@ -155,17 +140,19 @@ bool CHeader::Parse(const Byte *p)
   if (Mode64)
   {
     // G64(0x18, EntryVa);
-    G64(0x20, ProgOffset); // == kHeaderSize64 == 0x40 usually
+    G64(0x20, ProgOffset); // == kHeaderSize64 == 0x40 or 0 usually
     G64(0x28, SectOffset);
     p += 0x30;
     // we expect that fields are aligned
     if (ProgOffset & 7) return false;
+#if 0 // 0: we disable check to support rare case ELF files with unaligned SectOffset.
     if (SectOffset & 7) return false;
+#endif
   }
   else
   {
     // G32(0x18, EntryVa);
-    G32(0x1C, ProgOffset); // == kHeaderSize32 == 0x34 usually
+    G32(0x1C, ProgOffset); // == kHeaderSize32 == 0x34 or 0 usually
     G32(0x20, SectOffset);
     p += 0x24;
     if (ProgOffset & 3) return false;
@@ -174,9 +161,6 @@ bool CHeader::Parse(const Byte *p)
 
   G32(0, Flags);
   G16(4, HeaderSize);
-  if (HeaderSize != (Mode64 ? kHeaderSize64 : kHeaderSize32))
-    return false;
-
   G16(6, SegmentEntrySize);
   G16(8, NumSegments);
   G16(10, SectionEntrySize);
@@ -185,18 +169,17 @@ bool CHeader::Parse(const Byte *p)
 
   if (ProgOffset < HeaderSize && (ProgOffset || NumSegments)) return false;
   if (SectOffset < HeaderSize && (SectOffset || NumSections)) return false;
-
-  if (SegmentEntrySize == 0) { if (NumSegments) return false; }
-  else if (SegmentEntrySize != (Mode64 ? kSegmentSize64 : kSegmentSize32)) return false;
-
-  if (SectionEntrySize == 0) { if (NumSections) return false; }
-  else if (SectionEntrySize != (Mode64 ? kSectionSize64 : kSectionSize32)) return false;
-
+  unsigned n = Mode64 ? kHeaderSize64 : kHeaderSize32;
+  if (HeaderSize != n)
+    return false;
+  n = n * 2 - 0x48; // (Mode64 ? 0x38 : 0x20);
+  if (SegmentEntrySize != n     && (SegmentEntrySize | NumSegments)) return false;
+  if (SectionEntrySize != n + 8 && (SectionEntrySize | NumSections)) return false;
   return true;
 }
 
 
-#define PT_PHDR 6  // The program header table itself.
+#define PT_PHDR 6  // The program header table itself
 #define PT_GNU_STACK 0x6474e551
 
 static const CUInt32PCharPair g_SegnmentTypes[] =
@@ -211,9 +194,10 @@ static const CUInt32PCharPair g_SegnmentTypes[] =
   { 7, "TLS" },
   { 0x6474e550, "GNU_EH_FRAME" },
   { PT_GNU_STACK, "GNU_STACK" },
-  { 0x6474e552, "GNU_RELRO" }
+  { 0x6474e552, "GNU_RELRO" },
+  { 0x6474e553, "GNU_PROPERTY" },
+  { 0x65041580, "PAX_FLAGS" }
 };
-
 
 static const char * const g_SegmentFlags[] =
 {
@@ -233,14 +217,8 @@ struct CSegment
 #ifdef Z7_ELF_SHOW_DETAILS
   UInt64 Pa;    // usually == Va, or == 0
   UInt64 Align; // if (Align != 0), condition must be met:
-                //   (VSize % Align == Offset % Alig)
+                //   (VSize % Align == Offset % Align)
 #endif
-  void UpdateTotalSize(UInt64 &totalSize)
-  {
-    const UInt64 t = Offset + Size;
-    if (totalSize < t)
-        totalSize = t;
-  }
   void Parse(const Byte *p, bool mode64, bool be);
 };
 
@@ -274,24 +252,24 @@ void CSegment::Parse(const Byte *p, bool mode64, bool be)
 }
 
 // Section_index = 0 means NO section
-
-#define SHN_UNDEF 0
+// #define SHN_UNDEF 0
 
 // Section types
-
 /*
 #define SHT_NULL           0
 #define SHT_PROGBITS       1
 #define SHT_SYMTAB         2
 #define SHT_STRTAB         3
+*/
 #define SHT_RELA           4
+/*
 #define SHT_HASH           5
 #define SHT_DYNAMIC        6
 #define SHT_NOTE           7
 */
 #define SHT_NOBITS         8
-/*
 #define SHT_REL            9
+/*
 #define SHT_SHLIB         10
 #define SHT_DYNSYM        11
 #define SHT_UNKNOWN12     12
@@ -317,27 +295,32 @@ static const CUInt32PCharPair g_SectTypes[] =
   { 9, "REL" },
   { 10, "SHLIB" },
   { 11, "DYNSYM" },
-  { 12, "UNKNOWN12" },
-  { 13, "UNKNOWN13" },
+
+
   { 14, "INIT_ARRAY" },
   { 15, "FINI_ARRAY" },
   { 16, "PREINIT_ARRAY" },
   { 17, "GROUP" },
   { 18, "SYMTAB_SHNDX" },
+  { 19, "RELR" },
 
   { 0x6ffffff5, "GNU_ATTRIBUTES" },
   { 0x6ffffff6, "GNU_HASH" },
   { 0x6ffffffd, "GNU_verdef" },
   { 0x6ffffffe, "GNU_verneed" },
   { 0x6fffffff, "GNU_versym" },
+
+  { 0x80736967, "SIGNATURE" } // BSign/DigSig / SHT_SIG_PKEY
+/*
+  // 0x70000000+ : SPECIFIC for ISA:
   // { 0x70000001, "X86_64_UNWIND" },
   { 0x70000001, "ARM_EXIDX" },
   { 0x70000002, "ARM_PREEMPTMAP" },
   { 0x70000003, "ARM_ATTRIBUTES" },
   { 0x70000004, "ARM_DEBUGOVERLAY" },
   { 0x70000005, "ARM_OVERLAYSECTION" }
+*/
 };
-
 
 // SHF_ flags
 static const CUInt32PCharPair g_SectionFlags[] =
@@ -356,7 +339,7 @@ static const CUInt32PCharPair g_SectionFlags[] =
   { 11, "COMPRESSED" },
   { 12, "DP_SECTION" },
   { 13, "XCORE_SHF_CP_SECTION" },
-  { 28, "64_LARGE" },
+  { 28, "64_LARGE" }
 };
 
 struct CSection
@@ -367,19 +350,12 @@ struct CSection
   UInt64 Va;
   UInt64 Offset;
   UInt64 VSize;
-  UInt32 Link;
-  UInt32 Info;
-  UInt64 AddrAlign;
+  UInt32 Link; // it's index of some related section
+  UInt32 Info; // it's index of some related section or some another number
   UInt64 EntSize;
+  UInt64 dummy_AddrAlign;
 
   UInt64 GetSize() const { return Type == SHT_NOBITS ? 0 : VSize; }
-
-  void UpdateTotalSize(UInt64 &totalSize)
-  {
-    const UInt64 t = Offset + GetSize();
-    if (totalSize < t)
-        totalSize = t;
-  }
   bool Parse(const Byte *p, bool mode64, bool be);
 };
 
@@ -395,7 +371,7 @@ bool CSection::Parse(const Byte *p, bool mode64, bool be)
     G64(0x20, VSize);
     G32(0x28, Link);
     G32(0x2C, Info);
-    G64(0x30, AddrAlign);
+    // G64(0x30, AddrAlign);
     G64(0x38, EntSize);
   }
   else
@@ -406,14 +382,13 @@ bool CSection::Parse(const Byte *p, bool mode64, bool be)
     G32(0x14, VSize);
     G32(0x18, Link);
     G32(0x1C, Info);
-    G32(0x20, AddrAlign);
+    // G32(0x20, AddrAlign);
     G32(0x24, EntSize);
   }
   if (EntSize >= ((UInt32)1 << 31))
     return false;
   if (EntSize >= ((UInt32)1 << 10) &&
-      EntSize >= VSize &&
-      VSize != 0)
+      EntSize > VSize && VSize != 0)
     return false;
   return true;
 }
@@ -639,7 +614,7 @@ static const CUInt32PCharPair g_OS[] =
   { 2, "NetBSD" },
   { 3, "Linux" },
   { 4, "Hurd" },
-
+  // { 5, "TRON" },
   { 6, "Solaris" },
   { 7, "AIX" },
   { 8, "IRIX" },
@@ -697,11 +672,11 @@ static const CUInt32PCharPair g_MIPS_Flags[] =
 
 static const char * const g_RISCV_Flags[] =
 {
-  "RVC",
-  NULL,
-  NULL,
-  "RVE",
-  "TSO"
+    "RVC"
+  , NULL
+  , NULL
+  , "RVE"
+  , "TSO"
 };
 
 
@@ -721,53 +696,77 @@ static const char * const g_Types[] =
 };
 
 
-
-
 Z7_CLASS_IMP_CHandler_IInArchive_1(
     IArchiveAllowTail
 )
+  bool _allowTail;
+  bool _stackFlags_Defined;
+  bool _headersError;
+  bool _unexpectedEnd;
   CRecordVector<CSegment> _segments;
   CRecordVector<CSection> _sections;
   CByteBuffer _namesData;
   CMyComPtr<IInStream> _inStream;
   UInt64 _totalSize;
   CHeader _header;
-  bool _headersError;
-  bool _allowTail;
-  bool _stackFlags_Defined;
   UInt32 _stackFlags;
 
-  void GetSectionName(UInt32 index, NCOM::CPropVariant &prop, bool showNULL) const;
+  void GetSectionName(UInt32 index, NCOM::CPropVariant &prop) const;
   HRESULT Open2(IInStream *stream);
 public:
   CHandler(): _allowTail(false) {}
 };
 
-void CHandler::GetSectionName(UInt32 index, NCOM::CPropVariant &prop, bool showNULL) const
+void CHandler::GetSectionName(UInt32 index, NCOM::CPropVariant &prop) const
 {
-  if (index >= _sections.Size())
-    prop = index; // it's possible for some file, but maybe it's ERROR case
-  else
+  if (index < _sections.Size())
   {
     const CSection &section = _sections[index];
-    const UInt32 offset = section.Name;
-    if (index == SHN_UNDEF /* && section.Type == SHT_NULL && offset == 0 */)
+    /*
+    if (index == SHN_UNDEF)
+    // if (section.Type == SHT_NULL && offset == 0)
     {
-      if (showNULL)
-        prop = "NULL";
+      prop = "NULL";
       return;
     }
-    const Byte *p = _namesData;
+    */
+    const UInt32 offset = section.Name;
     const size_t size = _namesData.Size();
-    for (size_t i = offset; i < size; i++)
-      if (p[i] == 0)
+    if (offset < size)
+    {
+      size_t num = size - offset;
+      const size_t k_Len_Max = 1 << 8;
+      if (num > k_Len_Max)
+          num = k_Len_Max;
+      const Byte *p = _namesData + offset;
+      size_t i = 0;
+      do
       {
-        prop = (const char *)(p + offset);
-        return;
+        const Byte c = p[i];
+        if (c == 0)
+        {
+          const char *s = (const char *)p;
+          if (i == 0)
+          {
+            // empty string
+            if (index != 0)
+              break;
+            s = "NULL";
+          }
+          prop = s;
+          return;
+        }
+        if (c < 0x20 || c > 0x7f || c == '/' || c == '\\')
+          break;
       }
-    prop = "ERROR";
+      while (++i < num);
+    }
   }
+  char temp[32];
+  ConvertUInt32ToString(index, MyStpCpy(temp, "SECTION_"));
+  prop = temp;
 }
+
 
 static const Byte kArcProps[] =
 {
@@ -811,11 +810,35 @@ static const CStatProp kProps[] =
 #endif
   , { "Entry Size", kpidEntrySize, VT_UI8}
   , { "Link Section", kpidLinkSection, VT_BSTR}
-  , { "Info Section", kpidInfoSection, VT_BSTR}
+  , { "Info Section", kpidInfoSection, VT_BSTR} // it's not section index for some sections
 };
 
 IMP_IInArchive_Props_WITH_NAME
 IMP_IInArchive_ArcProps
+
+static void PairToProp_Spec(const CUInt32PCharPair *pairs, unsigned num, UInt32 value, NCOM::CPropVariant &prop)
+{
+  if ((value >> 28) == 7)
+  {
+    char temp[32];
+    ConvertUInt32ToString(value & ((1u << 28) - 1), MyStpCpy(temp, "SPEC_"));
+    prop = temp;
+    return;
+  }
+  PairToProp(pairs, num, value, prop);
+}
+
+#define PAIR_TO_PROP_SPEC(pairs, value, prop) PairToProp_Spec(pairs, Z7_ARRAY_SIZE(pairs), value, prop)
+
+static void AddComment(AString &s, const char *name, UInt32 val)
+{
+  if (val)
+  {
+    s += name;
+    s.Add_UInt32(val);
+    s.Add_LF();
+  }
+}
 
 Z7_COM7F_IMF(CHandler::GetArchiveProperty(PROPID propID, PROPVARIANT *value))
 {
@@ -852,17 +875,15 @@ Z7_COM7F_IMF(CHandler::GetArchiveProperty(PROPID propID, PROPVARIANT *value))
         }
         else if (_header.Machine == k_Machine_MIPS)
         {
-          const UInt32 ver = flags >> 28;
           s.Add_Char('v');
-          s.Add_UInt32(ver);
-          flags &= ((UInt32)1 << 28) - 1;
+          s.Add_UInt32(flags >> 28);
           const UInt32 abi = (flags >> 12) & 7;
           if (abi)
           {
             s += " ABI:";
             s.Add_UInt32(abi);
           }
-          flags &= ~((UInt32)7 << 12);
+          flags &= ~((UInt32)7 << 12) & (((UInt32)1 << 28) - 1);
           s.Add_Space();
           s += FlagsToString(g_MIPS_Flags, Z7_ARRAY_SIZE(g_MIPS_Flags), flags);
         }
@@ -929,7 +950,8 @@ Z7_COM7F_IMF(CHandler::GetArchiveProperty(PROPID propID, PROPVARIANT *value))
         s += "STACK: ";
         s += FlagsToString(g_SegmentFlags, Z7_ARRAY_SIZE(g_SegmentFlags), _stackFlags);
         s.Add_LF();
-        /*
+      }
+      /*
         if (_header.EntryVa)
         {
           s += "Entry point: 0x";
@@ -938,41 +960,32 @@ Z7_COM7F_IMF(CHandler::GetArchiveProperty(PROPID propID, PROPVARIANT *value))
           s += temp;
           s.Add_LF();
         }
-        */
-      }
-      if (_header.NumSegments)
-      {
-        s += "Segments: ";
-        s.Add_UInt32(_header.NumSegments);
-        s.Add_LF();
-      }
-      if (_header.NumSections)
-      {
-        s += "Sections: ";
-        s.Add_UInt32(_header.NumSections);
-        s.Add_LF();
-      }
+      */
+      AddComment(s, "Segments: ", _header.NumSegments);
+      AddComment(s, "Sections: ", _header.NumSections);
       prop = s;
       break;
     }
     case kpidExtension:
     {
-      const char *s = NULL;
+      const char *s;
       if (_header.Type == ET_DYN)
         s = "so";
       else if (_header.Type == ET_REL)
         s = "o";
-      if (s)
-        prop = s;
+      else
+        break;
+      prop = s;
       break;
     }
     // case kpidIsSelfExe: prop = (_header.Type != ET_DYN)  && (_header.Type == ET_REL); break;
     case kpidErrorFlags:
     {
-      UInt32 flags = 0;
-      if (_headersError) flags |= kpv_ErrorFlags_HeadersError;
-      if (flags != 0)
-        prop = flags;
+      UInt32 v = 0;
+      if (_headersError) v |= kpv_ErrorFlags_HeadersError;
+      if (_unexpectedEnd) v |= kpv_ErrorFlags_UnexpectedEnd;
+      if (v)
+        prop = v;
       break;
     }
   }
@@ -1008,7 +1021,7 @@ Z7_COM7F_IMF(CHandler::GetProperty(UInt32 index, PROPID propID, PROPVARIANT *val
       case kpidSize:
       case kpidPackSize: prop = (UInt64)item.Size; break;
       case kpidVirtualSize: prop = (UInt64)item.VSize; break;
-      case kpidType: PAIR_TO_PROP(g_SegnmentTypes, item.Type, prop); break;
+      case kpidType: PAIR_TO_PROP_SPEC(g_SegnmentTypes, item.Type, prop); break;
       case kpidCharacts: FLAGS_TO_PROP(g_SegmentFlags, item.Flags, prop); break;
     }
   }
@@ -1018,7 +1031,7 @@ Z7_COM7F_IMF(CHandler::GetProperty(UInt32 index, PROPID propID, PROPVARIANT *val
     const CSection &item = _sections[index];
     switch (propID)
     {
-      case kpidPath: GetSectionName(index, prop, true); break;
+      case kpidPath: GetSectionName(index, prop); break;
       case kpidOffset: prop = item.Offset; break;
       case kpidVa: prop = item.Va; break;
 #ifdef Z7_ELF_SHOW_DETAILS
@@ -1026,14 +1039,25 @@ Z7_COM7F_IMF(CHandler::GetProperty(UInt32 index, PROPID propID, PROPVARIANT *val
       case kpidOffsetEnd: prop = item.Offset + item.GetSize(); break;
 #endif
       case kpidSize:
-      case kpidPackSize: prop = (UInt64)(item.Type == SHT_NOBITS ? 0 : item.VSize); break;
+      case kpidPackSize:
       case kpidVirtualSize: prop = item.GetSize(); break;
-      case kpidType: PAIR_TO_PROP(g_SectTypes, item.Type, prop); break;
+      case kpidType: PAIR_TO_PROP_SPEC(g_SectTypes, item.Type, prop); break;
       case kpidCharacts: FLAGS_TO_PROP(g_SectionFlags, (UInt32)item.Flags, prop); break;
       // case kpidAlign: prop = item.Align; break;
-      case kpidLinkSection: GetSectionName(item.Link, prop, false); break;
-      case kpidInfoSection: GetSectionName(item.Info, prop, false); break;
-      case kpidEntrySize: prop = (UInt64)item.EntSize; break;
+      case kpidLinkSection:
+        if (item.Link)
+          GetSectionName(item.Link, prop);
+        break;
+      case kpidInfoSection:
+        if (item.Info)
+        {
+          if (item.Type == SHT_RELA || item.Type == SHT_REL)
+            GetSectionName(item.Info, prop);
+          else
+            prop = item.Info; // it's not section index
+        }
+        break;
+      case kpidEntrySize: prop = item.EntSize; break;
     }
   }
   prop.Detach(value);
@@ -1041,36 +1065,26 @@ Z7_COM7F_IMF(CHandler::GetProperty(UInt32 index, PROPID propID, PROPVARIANT *val
   COM_TRY_END
 }
 
+
 HRESULT CHandler::Open2(IInStream *stream)
 {
   {
-    const UInt32 kStartSize = kHeaderSize64;
+    const unsigned kStartSize = kHeaderSize64; // 0x40
     UInt64 h64[kStartSize / 8];
     RINOK(ReadStream_FALSE(stream, h64, kStartSize))
-    const Byte *h = (const Byte *)(const void *)h64;
-    if (GetUi32a(h) != 0x464c457f)
+    const void * const h = h64;
+    if (*(const UInt32 *)h != Z7_CONV_LE_TO_NATIVE_CONST32(0x464c457f))
       return S_FALSE;
-    if (!_header.Parse(h))
+    if (!_header.Parse((const Byte *)h64))
       return S_FALSE;
   }
-
   _totalSize = _header.HeaderSize;
 
-  bool addSegments = false;
-  bool addSections = false;
-  // first section usually is NULL (with zero offsets and zero sizes).
-  if (_header.NumSegments == 0 || _header.NumSections > 1)
-    addSections = true;
-  else
-    addSegments = true;
-#ifdef Z7_ELF_SHOW_DETAILS
-  addSections = true;
-  addSegments = true;
-#endif
-
+  const UInt64 kPhySizeLimit = (UInt64)1 << 56;
   if (_header.NumSegments)
   {
-    if (_header.ProgOffset > (UInt64)1 << 60) return S_FALSE;
+    if (_header.ProgOffset >= kPhySizeLimit)
+      return S_FALSE;
     RINOK(InStream_SeekSet(stream, _header.ProgOffset))
     const size_t size = (size_t)_header.SegmentEntrySize * _header.NumSegments;
     CByteArr buf(size);
@@ -1080,87 +1094,96 @@ HRESULT CHandler::Open2(IInStream *stream)
       if (_totalSize < total)
           _totalSize = total;
     }
-    if (addSegments)
-      _segments.ClearAndReserve(_header.NumSegments);
+    _segments.ClearAndReserve(_header.NumSegments);
     const Byte *p = buf;
     for (unsigned i = 0; i < _header.NumSegments; i++, p += _header.SegmentEntrySize)
     {
       CSegment seg;
       seg.Parse(p, _header.Mode64, _header.Be);
-      seg.UpdateTotalSize(_totalSize);
+      const UInt64 t = seg.Offset + seg.Size;
+      if (t < seg.Offset || t >= kPhySizeLimit)
+        return S_FALSE;
+      if (_totalSize < t)
+          _totalSize = t;
       if (seg.Type == PT_GNU_STACK && !_stackFlags_Defined)
       {
         _stackFlags = seg.Flags;
         _stackFlags_Defined = true;
       }
-      if (addSegments
-          // we don't show program header table segment
-          && seg.Type != PT_PHDR
-          )
+      if (seg.Type != PT_PHDR) // we don't show program header table segment
         _segments.AddInReserved(seg);
     }
   }
 
+  UInt64 fileSize;
+  RINOK(InStream_GetSize_SeekToEnd(stream, fileSize))
+
   if (_header.NumSections)
   {
-    if (_header.SectOffset > (UInt64)1 << 60) return S_FALSE;
-    RINOK(InStream_SeekSet(stream, _header.SectOffset))
+    if (_header.SectOffset >= kPhySizeLimit)
+      return S_FALSE;
     const size_t size = (size_t)_header.SectionEntrySize * _header.NumSections;
-    CByteArr buf(size);
-    RINOK(ReadStream_FALSE(stream, buf, size))
+    const UInt64 total = _header.SectOffset + size;
+    if (_totalSize < total)
+        _totalSize = total;
+    if (total > fileSize)
+      _unexpectedEnd = true;
+    else
     {
-      const UInt64 total = _header.SectOffset + size;
-      if (_totalSize < total)
-          _totalSize = total;
-    }
-    if (addSections)
+      CByteArr buf(size);
+      RINOK(InStream_SeekSet(stream, _header.SectOffset))
+      RINOK(ReadStream_FALSE(stream, buf, size))
       _sections.ClearAndReserve(_header.NumSections);
-    const Byte *p = buf;
-    for (unsigned i = 0; i < _header.NumSections; i++, p += _header.SectionEntrySize)
-    {
-      CSection sect;
-      if (!sect.Parse(p, _header.Mode64, _header.Be))
+      const Byte *p = buf;
+      for (unsigned i = 0; i < _header.NumSections; i++, p += _header.SectionEntrySize)
       {
-        _headersError = true;
-        return S_FALSE;
-      }
-      sect.UpdateTotalSize(_totalSize);
-      if (addSections)
+        CSection sect;
+        if (!sect.Parse(p, _header.Mode64, _header.Be))
+        {
+          _headersError = true;
+          return S_FALSE;
+        }
+        const UInt64 t = sect.Offset + sect.GetSize();
+        if (t < sect.Offset || t >= kPhySizeLimit)
+          return S_FALSE;
+        if (_totalSize < t)
+            _totalSize = t;
         _sections.AddInReserved(sect);
+      }
     }
   }
 
-  if (addSections)
+#ifndef Z7_ELF_SHOW_DETAILS
+  if (_sections.Size() > 1)
+    _segments.Clear();
+  else if (!_segments.IsEmpty())
+    _sections.Clear();
+#endif
+
   {
     if (_header.NamesSectIndex < _sections.Size())
     {
       const CSection &sect = _sections[_header.NamesSectIndex];
       const UInt64 size = sect.GetSize();
-      if (size && size < ((UInt64)1 << 31)
-          && (Int64)sect.Offset >= 0)
+      if (size && size < (1u << 24)
+          && sect.Offset + size <= fileSize)
       {
-        _namesData.Alloc((size_t)size);
         RINOK(InStream_SeekSet(stream, sect.Offset))
-        RINOK(ReadStream_FALSE(stream, _namesData, (size_t)size))
+        _namesData.Alloc((size_t)size);
+        const HRESULT hres = ReadStream_FALSE(stream, _namesData, (size_t)size);
+        if (hres != S_OK)
+        {
+          _namesData.Free();
+          if (hres != S_FALSE)
+            return hres;
+        }
       }
     }
-    /*
-    // we cannot delete "NULL" sections,
-    // because we have links to sections array via indexes
-    for (int i = _sections.Size() - 1; i >= 0; i--)
-      if (_sections[i].Type == SHT_NULL)
-        _items.Delete(i);
-    */
+    // we don't delete "NULL" sections, because we have links (CSection::Link and CSection::Info) to sections array via indexes.
   }
 
-  if (!_allowTail)
-  {
-    UInt64 fileSize;
-    RINOK(InStream_GetSize_SeekToEnd(stream, fileSize))
-    if (fileSize > _totalSize)
-      return S_FALSE;
-  }
-
+  if (!_allowTail && fileSize > _totalSize)
+    return S_FALSE;
   return S_OK;
 }
 
@@ -1179,8 +1202,9 @@ Z7_COM7F_IMF(CHandler::Open(IInStream *inStream,
 Z7_COM7F_IMF(CHandler::Close())
 {
   _totalSize = 0;
-  _headersError = false;
   _stackFlags_Defined = false;
+  _headersError = false;
+  _unexpectedEnd = false;
 
   _inStream.Release();
   _segments.Clear();
@@ -1194,6 +1218,7 @@ Z7_COM7F_IMF(CHandler::GetNumberOfItems(UInt32 *numItems))
   *numItems = _segments.Size() + _sections.Size();
   return S_OK;
 }
+
 
 Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
     Int32 testMode, IArchiveExtractCallback *extractCallback))
@@ -1253,9 +1278,14 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
       RINOK(InStream_SeekSet(_inStream, offset))
       RINOK(copyCoder.Code(_inStream, outStream, &currentItemSize, lps))
     }
-    RINOK(extractCallback->SetOperationResult(copyCoder.TotalSize == currentItemSize ?
-        NExtract::NOperationResult::kOK:
-        NExtract::NOperationResult::kDataError))
+    RINOK(extractCallback->SetOperationResult(
+        copyCoder.TotalSize == currentItemSize ?
+            NExtract::NOperationResult::kOK:
+        copyCoder.TotalSize < currentItemSize ?
+        copyCoder.TotalSize == 0 ?
+            NExtract::NOperationResult::kUnavailable:
+            NExtract::NOperationResult::kUnexpectedEnd:
+            NExtract::NOperationResult::kDataError))
   }
   return S_OK;
   COM_TRY_END

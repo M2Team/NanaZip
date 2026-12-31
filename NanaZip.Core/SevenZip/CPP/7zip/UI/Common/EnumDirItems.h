@@ -15,10 +15,13 @@ HRESULT EnumerateItems(
     CDirItems &dirItems);
 
 
-struct CMessagePathException: public UString
+struct CMessagePathException
 {
-  CMessagePathException(const char *a, const wchar_t *u = NULL);
-  CMessagePathException(const wchar_t *a, const wchar_t *u = NULL);
+  UString Message;
+  UString Path;
+
+  CMessagePathException(const char *message, const wchar_t *path = NULL);
+  CMessagePathException(const wchar_t *message, const wchar_t *path = NULL);
 };
 
 

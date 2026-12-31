@@ -40,6 +40,7 @@ static const Byte kProps[] =
 
 static const Byte kArcProps[] =
 {
+  kpidSubType,
   kpidComment,
   kpidCTime,
   kpidMTime,
@@ -113,11 +114,16 @@ Z7_COM7F_IMF(CHandler::GetArchiveProperty(PROPID propID, PROPVARIANT *value))
 {
   COM_TRY_BEGIN
   NCOM::CPropVariant prop;
-  if (_stream)
+  if (_stream && _archive.MainVolDescIndex >= 0)
   {
   const CVolumeDescriptor &vol = _archive.VolDescs[_archive.MainVolDescIndex];
   switch (propID)
   {
+    case kpidSubType:
+    {
+      prop = vol.GetSubTypeName();
+      break;
+    }
     case kpidComment:
     {
       AString s;
@@ -134,7 +140,18 @@ Z7_COM7F_IMF(CHandler::GetArchiveProperty(PROPID propID, PROPVARIANT *value))
       AddProp_Size64(s, "VolumeSpaceSize", vol.Get_VolumeSpaceSize_inBytes());
       AddProp_Size64(s, "VolumeSetSize", vol.VolumeSetSize);
       AddProp_Size64(s, "VolumeSequenceNumber", vol.VolumeSequenceNumber);
-      
+
+      AddProp_Size64(s, "Descriptors", _archive.VolDescs.Size());
+      AddProp_Size64(s, "Open Descriptor", (unsigned)_archive.MainVolDescIndex);
+      FOR_VECTOR (i, _archive.VolDescs)
+      {
+        s += "  Descriptor_";
+        s.Add_UInt32(i);
+        s += ": ";
+        const CVolumeDescriptor &vd = _archive.VolDescs[i];
+        s += vd.GetSubTypeName();
+        s.Add_LF();
+      }
       prop = s;
       break;
     }

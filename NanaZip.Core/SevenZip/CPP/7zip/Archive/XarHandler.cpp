@@ -670,7 +670,7 @@ HRESULT CHandler::Open2(IInStream *stream)
           offset = csOffset;
       }
       */
-      CByteBuffer digest_from_arc(hashSize);
+      CByteArr digest_from_arc(hashSize);
       RINOK(InStream_SeekSet(stream, _dataStartPos + offset))
       RINOK(ReadStream_FALSE(stream, digest_from_arc, hashSize))
       if (!hashStream.CheckHash((int)(unsigned)_checkSumAlgo, digest_from_arc))

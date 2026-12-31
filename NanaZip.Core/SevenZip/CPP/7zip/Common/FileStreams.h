@@ -142,36 +142,50 @@ Z7_CLASS_IMP_COM_1(
 )
   Z7_IFACE_COM7_IMP(ISequentialOutStream)
 public:
-
   NWindows::NFile::NIO::COutFile File;
 
   bool Create_NEW(CFSTR fileName)
   {
     ProcessedSize = 0;
+    // MaxPosition = 0;
+    // ThereWasSeekOperation = false;
     return File.Create_NEW(fileName);
   }
 
   bool Create_ALWAYS(CFSTR fileName)
   {
     ProcessedSize = 0;
+    // MaxPosition = 0;
+    // ThereWasSeekOperation = false;
     return File.Create_ALWAYS(fileName);
   }
 
   bool Open_EXISTING(CFSTR fileName)
   {
     ProcessedSize = 0;
+    // MaxPosition = 0;
+    // ThereWasSeekOperation = false;
     return File.Open_EXISTING(fileName);
   }
 
   bool Create_ALWAYS_or_Open_ALWAYS(CFSTR fileName, bool createAlways)
   {
     ProcessedSize = 0;
+    // MaxPosition = 0;
+    // ThereWasSeekOperation = false;
     return File.Create_ALWAYS_or_Open_ALWAYS(fileName, createAlways);
   }
 
   HRESULT Close();
   
   UInt64 ProcessedSize;
+  // UInt64 MaxPosition;
+  // bool ThereWasSeekOperation;
+
+  bool SetLength(UInt64 length)
+  {
+    return File.SetLength(length);
+  }
 
   bool SetTime(const CFiTime *cTime, const CFiTime *aTime, const CFiTime *mTime)
   {

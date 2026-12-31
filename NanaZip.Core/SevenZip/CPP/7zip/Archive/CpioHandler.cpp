@@ -271,7 +271,15 @@ API_FUNC_static_IsArc IsArc_Cpio(const Byte *p, size_t size)
     namePos = k_BinRecord_Size;
   }
 
-  if (mode >= (1 << 16))
+  /* In some older Unix systems, the mode_t type was implemented as
+     a 16-bit signed integer, and some cpio programs could perform
+     sign extension from bits[15] into the upper 16 bits of a 32-bit integer.
+     We support 0000, 0001, 1111 in 17 high bits [bit31 ... bit15]
+  */
+#define IS_CORRECT_cpio_Posix_mode(mode) \
+    (((UInt32)((mode) + (1u << 15)) < (UInt32)3 << 15))
+
+  if (!IS_CORRECT_cpio_Posix_mode(mode))
     return k_IsArc_Res_NO;
 
   /* v23.02: we have disabled rDevMinor check because real file
@@ -433,7 +441,7 @@ HRESULT CInArchive::GetNextItem()
     }
   }
 
-  if (item.Mode >= (1 << 16))
+  if (!IS_CORRECT_cpio_Posix_mode(item.Mode))
     return S_OK;
 
   /* v23.02: we have disabled rDevMinor check because real file
@@ -906,7 +914,7 @@ Z7_COM7F_IMF(CHandler::GetProperty(UInt32 index, PROPID propID, PROPVARIANT *val
         PropVariant_SetFrom_UnixTime(prop, item.MTime);
       break;
     }
-    case kpidPosixAttrib: prop = item.Mode; break;
+    case kpidPosixAttrib: prop = (UInt32)(item.Mode & 0xffff); break;
     case kpidINode: prop = item.inode; break;
     case kpidStreamId:
       if (!item.IsDir())

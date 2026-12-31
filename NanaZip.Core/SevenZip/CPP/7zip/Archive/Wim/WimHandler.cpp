@@ -929,6 +929,8 @@ Z7_COM7F_IMF(CHandler::Open(IInStream *inStream, const UInt64 *, IArchiveOpenCal
       xml.VolIndex = header.PartNumber;
       res = _db.OpenXml(curStream, header, xml.Data);
       
+      const unsigned numDataStreams = _db.DataStreams.Size();
+
       if (res == S_OK)
       {
         if (!xml.Parse())
@@ -961,6 +963,8 @@ Z7_COM7F_IMF(CHandler::Open(IInStream *inStream, const UInt64 *, IArchiveOpenCal
         if (i == 1 || res != S_FALSE)
           return res;
         _volError = true;
+        // we delete all DataStreams[] items of that volume
+        _db.DataStreams.DeleteFrom(numDataStreams);
         continue;
       }
       
@@ -1140,7 +1144,7 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
             continue;
           RINOK(extractCallback->PrepareOperation(askMode))
           if (!item.IsDir && _db.ItemHasStream(item))
-            opRes = NExtract::NOperationResult::kDataError;
+            opRes = NExtract::NOperationResult::kUnavailable; // kDataError
         }
         else
         {
@@ -1156,8 +1160,12 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
             opRes = NExtract::NOperationResult::kUnavailable;
           else if (streamIndex != prevSuccessStreamIndex || realOutStream)
           {
-            UInt32 digest[kHashSize / 4];
             const CVolume &vol = _volumes[si.PartNumber];
+            if (!vol.Stream)
+              opRes = NExtract::NOperationResult::kUnavailable;
+            else
+            {
+            UInt32 digest[kHashSize / 4];
             const bool needDigest = !si.IsEmptyHash() && !_disable_Sha1Check;
             const HRESULT res = unpacker.Unpack(vol.Stream, si.Resource, vol.Header, &_db,
                 realOutStream, lps, needDigest ? digest : NULL);
@@ -1175,6 +1183,7 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
               opRes = NExtract::NOperationResult::kUnsupportedMethod;
             else
               return res;
+            }
           }
         }
       }

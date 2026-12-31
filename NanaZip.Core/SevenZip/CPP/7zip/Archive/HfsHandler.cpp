@@ -2386,7 +2386,7 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
   UInt64 currentTotalSize = 0, currentItemSize = 0;
   
   const size_t kBufSize = kCompressionBlockSize;
-  CByteBuffer buf(kBufSize + 0x10); // we need 1 additional bytes for uncompressed chunk header
+  CByteArr buf(kBufSize + 0x10); // we need 1 additional bytes for uncompressed chunk header
 
   // there are hfs without adler in zlib.
   CDecoder decoder(true); // IsAdlerOptional

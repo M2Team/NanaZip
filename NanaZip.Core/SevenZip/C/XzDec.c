@@ -1187,7 +1187,9 @@ SRes XzUnpacker_Code(CXzUnpacker *p, Byte *dest, SizeT *destLen,
             p->headerParsedOk = True;
             return SZ_OK;
           }
-          RINOK(XzDecMix_Init(&p->decoder, &p->block, p->outBuf, p->outBufSize))
+          RINOK(XzDecMix_Init(&p->decoder, &p->block,
+              p->outBuf ? p->outBuf + p->outDataWritten : NULL,
+              p->outBuf ? p->outBufSize - p->outDataWritten : 0))
         }
         break;
       }

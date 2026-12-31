@@ -6,10 +6,14 @@
 
 #include "MyTypes.h"
 #include "UTFConvert.h"
-
+#include "StringConvert.h"
 
 #ifndef Z7_WCHART_IS_16BIT
+// it's not Windows
+// Linux API for filesystem allows invalid UTF-8 names.
+// macOS API for filesystem requires valid UTF-8 names.
 #ifndef __APPLE__
+  // for Linux:
   // we define it if the system supports files with non-utf8 symbols:
   #define MY_UTF8_RAW_NON_UTF8_SUPPORTED
 #endif
@@ -37,7 +41,6 @@
     { numBytes = (n); val -= MY_UTF8_START(n); }
 
 #ifndef Z7_WCHART_IS_16BIT
-
 /*
    if (wchar_t is 32-bit), we can support large points in long UTF-8 sequence,
    when we convert wchar_t strings to UTF-8:
@@ -45,22 +48,8 @@
      (_UTF8_NUM_TAIL_BYTES_MAX == 5) : (31-bits points) - UCS-4
      (_UTF8_NUM_TAIL_BYTES_MAX == 6) : (36-bit hack)
 */
-
 #define MY_UTF8_NUM_TAIL_BYTES_MAX 5
 #endif
-
-/*
-#define MY_UTF8_HEAD_PARSE \
-    UInt32 val = c; \
-         MY_UTF8_HEAD_PARSE2(1) \
-    else MY_UTF8_HEAD_PARSE2(2) \
-    else MY_UTF8_HEAD_PARSE2(3) \
-    else MY_UTF8_HEAD_PARSE2(4) \
-    else MY_UTF8_HEAD_PARSE2(5) \
-  #if MY_UTF8_NUM_TAIL_BYTES_MAX >= 6
-    else MY_UTF8_HEAD_PARSE2(6)
-  #endif
-*/
 
 #define MY_UTF8_HEAD_PARSE_MAX_3_BYTES \
     UInt32 val = c; \
@@ -72,22 +61,14 @@
 #define MY_UTF8_RANGE(n) (((UInt32)1) << ((n) * 5 + 6))
 
 
-#define START_POINT_FOR_SURROGATE 0x10000
-
-
 /* we use 128 bytes block in 16-bit BMP-PLANE to encode non-UTF-8 Escapes
    Also we can use additional HIGH-PLANE (we use 21-bit points above 0x1f0000)
    to simplify internal intermediate conversion in Linux:
    RAW-UTF-8 <-> internal wchar_t utf-16 strings <-> RAW-UTF-UTF-8
 */
- 
-
 #if defined(Z7_WCHART_IS_16BIT)
-
 #define UTF_ESCAPE_PLANE 0
-
 #else
-
 /*
 we can place 128 ESCAPE chars to
    ef 80 -    ee be 80 (3-bytes utf-8) : similar to WSL
@@ -96,11 +77,9 @@ we can place 128 ESCAPE chars to
 1f ef 80 - f7 be be 80 (4-bytes utf-8) : last  4-bytes utf-8 plane (out of Unicode)
 1f ef ff - f7 be bf bf (4-bytes utf-8) : last  4-bytes utf-8 plane (out of Unicode)
 */
-
 // #define UTF_ESCAPE_PLANE_HIGH  (0x1f << 16)
 // #define UTF_ESCAPE_PLANE        UTF_ESCAPE_PLANE_HIGH
 #define UTF_ESCAPE_PLANE 0
-
 /*
   if (Z7_UTF_FLAG_FROM_UTF8_USE_ESCAPE is set)
   {
@@ -122,14 +101,10 @@ we can place 128 ESCAPE chars to
     }
   }
 */
-
 #endif
 
 
-
 #define UTF_ESCAPE_BASE 0xef00
-
-
 #ifdef UTF_ESCAPE_BASE
 #define IS_ESCAPE_POINT(v, plane) (((v) & (UInt32)0xffffff80) == (plane) + UTF_ESCAPE_BASE + 0x80)
 #endif
@@ -144,30 +119,19 @@ we can place 128 ESCAPE chars to
 void CUtf8Check::Check_Buf(const char *src, size_t size) throw()
 {
   Clear();
-  // Byte maxByte = 0;
-
   for (;;)
   {
     if (size == 0)
       break;
-
     const Byte c = (Byte)(*src++);
     size--;
-
-    if (c == 0)
+    if (c < 0x80)
     {
+      if (c != 0)
+        continue;
       ZeroChar = true;
       continue;
     }
-
-    /*
-    if (c > maxByte)
-      maxByte = c;
-    */
-
-    if (c < 0x80)
-      continue;
-    
     if (c < 0xc0 + 2)
       UTF_ERROR_UTF8_CHECK
 
@@ -179,52 +143,37 @@ void CUtf8Check::Check_Buf(const char *src, size_t size) throw()
     else MY_UTF8_HEAD_PARSE2(4)
     else MY_UTF8_HEAD_PARSE2(5)
     else
-    {
       UTF_ERROR_UTF8_CHECK
-    }
 
-    unsigned pos = 0;
-    do
+    for (;;)
     {
-      if (pos == size)
-        break;
-      unsigned c2 = (Byte)src[pos];
-      c2 -= 0x80;
-      if (c2 >= 0x40)
-        break;
-      val <<= 6;
-      val |= c2;
-      if (pos == 0)
-        if (val < (((unsigned)1 << 7) >> numBytes))
-          break;
-      pos++;
-    }
-    while (--numBytes);
-
-    if (numBytes != 0)
-    {
-      if (pos == size)
+      if (size == 0)
+      {
         Truncated = true;
-      else
-        UTF_ERROR_UTF8_CHECK
+        break;
+      }
+      const unsigned c2 = (unsigned)(Byte)*src - 0x80;
+      if (c2 >= 0x40 || (val = (val << 6) | c2) < ((1u << 7) >> numBytes))
+      {
+        NonUtf = true;
+        break;
+      }
+      src++;
+      size--;
+      if (--numBytes == 0)
+      {
+        if (MaxHighPoint < val)
+            MaxHighPoint = val;
+#ifdef UTF_ESCAPE_BASE
+        if (IS_ESCAPE_POINT(val, 0)) // plane == 0
+          Escape = true;
+#endif
+        if (IS_SURROGATE_POINT(val))
+          SingleSurrogate = true;
+        break;
+      }
     }
-
-    #ifdef UTF_ESCAPE_BASE
-      if (IS_ESCAPE_POINT(val, 0))
-        Escape = true;
-    #endif
-
-    if (MaxHighPoint < val)
-      MaxHighPoint = val;
-
-    if (IS_SURROGATE_POINT(val))
-      SingleSurrogate = true;
-    
-    src += pos;
-    size -= pos;
   }
-
-  // MaxByte = maxByte;
 }
 
 bool Check_UTF8_Buf(const char *src, size_t size, bool allowReduced) throw()
@@ -300,54 +249,41 @@ bool CheckUTF8(const char *src, bool allowReduced) throw()
 
 #define UTF_REPLACEMENT_CHAR  0xfffd
 
-
-
 #define UTF_ESCAPE(c) \
    ((flags & Z7_UTF_FLAG_FROM_UTF8_USE_ESCAPE) ? \
     UTF_ESCAPE_PLANE + UTF_ESCAPE_BASE + (c) : UTF_REPLACEMENT_CHAR)
 
-/*
-#define UTF_HARD_ERROR_UTF8
-  { if (dest) dest[destPos] = (wchar_t)UTF_ESCAPE(c); \
-    destPos++; ok = false; continue; }
-*/
-
 // we ignore utf errors, and don't change (ok) variable!
-
 #define UTF_ERROR_UTF8 \
   { if (dest) dest[destPos] = (wchar_t)UTF_ESCAPE(c); \
     destPos++; continue; }
 
-// we store UTF-16 in wchar_t strings. So we use surrogates for big unicode points:
-
+// we store UTF-16 in wchar_t strings. So we use surrogates for big unicode points
+#define START_POINT_FOR_SURROGATE 0x10000
 // for debug puposes only we can store UTF-32 in wchar_t:
-// #define START_POINT_FOR_SURROGATE ((UInt32)0 - 1)
-
+// #define START_POINT_FOR_SURROGATE ((UInt32)0 - 1) // for debug
 
 /*
   WIN32 MultiByteToWideChar(CP_UTF8) emits 0xfffd point, if utf-8 error was found.
-  Ant it can emit single 0xfffd from 2 src bytes.
-  It doesn't emit single 0xfffd from 3-4 src bytes.
+  And it can emit single 0xfffd for 1-3 src bytes.
+  MultiByteToWideChar(CP_UTF8) can differ from W3C-scheme for some cases:
+    W3C-scheme does more checks before moving of current position in source stream
+    So W3C-scheme can emit one additional 0xfffd in comparison with MultiByteToWideChar().
   We can
-    1) emit Escape point for each incorrect byte. So we can data recover later
-    2) emit 0xfffd for each incorrect byte.
-       That scheme is similar to Escape scheme, but we emit 0xfffd
-       instead of each Escape point.
-    3) emit single 0xfffd from 1-2 incorrect bytes, as WIN32 MultiByteToWideChar scheme
+    1) emit Escape point for each incorrect byte. So we can recover original sequence later
+    2) emit single 0xfffd for 1-3 incorrect bytes, as MultiByteToWideChar()
 */
 
-static bool Utf8_To_Utf16(wchar_t *dest, size_t *destLen, const char *src, const char *srcLim, unsigned flags) throw()
+static size_t Utf8_To_Utf16(const char *src, const size_t srcSize,
+    wchar_t *dest, const unsigned flags) throw()
 {
+  const char * const srcLim = src + srcSize;
   size_t destPos = 0;
-  bool ok = true;
 
   for (;;)
   {
     if (src == srcLim)
-    {
-      *destLen = destPos;
-      return ok;
-    }
+      return destPos;
     
     const Byte c = (Byte)(*src++);
 
@@ -359,17 +295,15 @@ static bool Utf8_To_Utf16(wchar_t *dest, size_t *destLen, const char *src, const
       continue;
     }
     
-    if (c < 0xc0 + 2
-      || c >= 0xf5) // it's limit for 0x140000 unicode codes : win32 compatibility
+    if (c < 0xc0 + 2 || c >= 0xf5) // 0xf5 is limit for 0x140000 unicode codes.
     {
       UTF_ERROR_UTF8
     }
 
     unsigned numBytes;
-
     MY_UTF8_HEAD_PARSE_MAX_3_BYTES
 
-    unsigned pos = 0;
+    size_t pos = 0;
     do
     {
       if (src + pos == srcLim)
@@ -380,10 +314,12 @@ static bool Utf8_To_Utf16(wchar_t *dest, size_t *destLen, const char *src, const
         break;
       val <<= 6;
       val |= c2;
+      /* we increase (pos) before another (val) checks to be
+         compatible with WIN32 MultiByteToWideChar() scheme */
       pos++;
       if (pos == 1)
       {
-        if (val < (((unsigned)1 << 7) >> numBytes))
+        if (val < ((1u << 7) >> numBytes))
           break;
         if (numBytes == 2)
         {
@@ -402,26 +338,19 @@ static bool Utf8_To_Utf16(wchar_t *dest, size_t *destLen, const char *src, const
       if ((flags & Z7_UTF_FLAG_FROM_UTF8_USE_ESCAPE) == 0)
       {
         // the following code to emit the 0xfffd chars as win32 Utf8 function.
-        // disable the folling line, if you need 0xfffd for each incorrect byte as in Escape mode
+        // disable the following line, if you need 0xfffd for each incorrect byte as in Escape mode
         src += pos;
       }
       UTF_ERROR_UTF8
     }
 
-    /*
-    if (val < MY_UTF8_RANGE(pos - 1))
-      UTF_ERROR_UTF8
-    */
-
     #ifdef UTF_ESCAPE_BASE
-    
       if ((flags & Z7_UTF_FLAG_FROM_UTF8_BMP_ESCAPE_CONVERT)
-          && IS_ESCAPE_POINT(val, 0))
+          && IS_ESCAPE_POINT(val, 0)) // plane == 0
       {
         // We will emit 3 utf16-Escape-16-21 points from one Escape-16 point (3 bytes)
         UTF_ERROR_UTF8
       }
-    
     #endif
 
     /*
@@ -465,6 +394,88 @@ static bool Utf8_To_Utf16(wchar_t *dest, size_t *destLen, const char *src, const
   }
 }
 
+
+// we call it for unicode point generated from multi-byte (2-4 bytes) UTF-8 sequence
+static inline bool IsDangerous_TerminalUnicodeChar_MultiByte_Utf8(const UInt32 c)
+{
+  if (c < 0x9F + 1) return true;
+  // Unicode Bidirectional (BiDi) control characters:
+  if (c < 0x202A) return false;
+  if (c < 0x202E + 1) return true;
+  if (c < 0x2066) return false;
+  if (c < 0x2069 + 1) return true;
+  return false;
+}
+
+static const char kReplaceChar_for_Console = '_';
+
+void Utf8_NormalizeLine_for_Console(AString &s) throw()
+{
+  char *src = s.GetBuf();
+  char *dest = src;
+
+  for (;;)
+  {
+    const Byte c = (Byte)(*src++);
+    *dest++ = (char)c; // it can include NULL terminator
+
+    if (c < 0xc0 + 2)
+    {
+      if (c == 0)
+      {
+        s.ReleaseBuf_SetLen((unsigned)(size_t)(dest - 1 - s.GetBuf()));
+        return;
+      }
+      if (c < 0x20 || c == 0x7F /* || (c >= 0x7F && c < 0x9F + 1) */)
+        dest[-1] = kReplaceChar_for_Console;
+      continue;
+    }
+    if (c >= 0xf5) // 0xf5 is limit for 0x140000 unicode codes.
+      continue;
+
+    unsigned numBytes;
+    MY_UTF8_HEAD_PARSE_MAX_3_BYTES
+
+    size_t pos = 0;
+    for (;;)
+    {
+      unsigned c2 = (Byte)src[pos];
+      c2 -= 0x80;
+      if (c2 >= 0x40)
+        break;
+      val <<= 6;
+      val |= c2;
+      pos++;
+      if (pos == 1)
+      {
+        if (val < ((1u << 7) >> numBytes))
+          break;
+        if (numBytes == 2)
+        {
+            if ((val & (0xF800 >> 6)) == (0xd800 >> 6))
+              break;
+        }
+        else if (numBytes == 3 && val >= (0x110000 >> 12))
+          break;
+      }
+      if (--numBytes == 0)
+      {
+        if (IsDangerous_TerminalUnicodeChar_MultiByte_Utf8(val))
+        {
+          dest[-1] = kReplaceChar_for_Console;
+          src += pos;
+        }
+        else
+        {
+          do
+            *dest++ = *src++;
+          while (--pos);
+        }
+        break;
+      }
+    }
+  }
+}
 
 
 #define MY_UTF8_HEAD(n, val) ((char)(MY_UTF8_START(n) + (val >> (6 * (n)))))
@@ -657,19 +668,21 @@ static char *Utf16_To_Utf8(char *dest Z7_lifetimebound, const wchar_t *src, cons
   }
 }
 
-bool Convert_UTF8_Buf_To_Unicode(const char *src, size_t srcSize, UString &dest, unsigned flags)
+bool Convert_UTF8_Buf_To_Unicode_UString_flags(const char *src, const size_t srcSize, UString &dest, unsigned flags)
 {
   dest.Empty();
-  size_t destLen = 0;
-  Utf8_To_Utf16(NULL, &destLen, src, src + srcSize, flags);
-  bool res = Utf8_To_Utf16(dest.GetBuf((unsigned)destLen), &destLen, src, src + srcSize, flags);
+  const size_t destLen = Utf8_To_Utf16(src, srcSize, NULL, flags);
+  if (destLen >= (unsigned)(0u-1))
+    throw 202612;
+  if (destLen != Utf8_To_Utf16(src, srcSize, dest.GetBuf((unsigned)destLen), flags))
+    throw 202612;
   dest.ReleaseBuf_SetEnd((unsigned)destLen);
-  return res;
+  return true;
 }
 
-bool ConvertUTF8ToUnicode_Flags(const AString &src, UString &dest, unsigned flags)
+static bool ConvertUTF8ToUnicode_Flags(const AString &src, UString &dest, unsigned flags)
 {
-  return Convert_UTF8_Buf_To_Unicode(src, src.Len(), dest,  flags);
+  return Convert_UTF8_Buf_To_Unicode_UString_flags(src, src.Len(), dest, flags);
 }
 
 
@@ -692,6 +705,11 @@ bool ConvertUTF8ToUnicode_boolRes(const AString &src, UString &dest)
 }
 */
 
+size_t Convert_UTF8_Buf_To_Unicode_Buf(const char *src, size_t srcLen, wchar_t *dest) throw()
+{
+  return Utf8_To_Utf16(src, srcLen, dest, g_UTF8_To_Unicode_Flags);
+}
+
 bool ConvertUTF8ToUnicode(const AString &src, UString &dest)
 {
   return ConvertUTF8ToUnicode_Flags(src, dest, g_UTF8_To_Unicode_Flags);
@@ -707,6 +725,8 @@ void ConvertUnicodeToUTF8_Flags(const UString &src, AString &dest, unsigned flag
   */
   dest.Empty();
   const size_t destLen = Utf16_To_Utf8_Calc(src, src.Ptr(src.Len()), flags);
+  if (destLen >= (unsigned)(0u-1))
+    throw 202612;
   char *destStart = dest.GetBuf((unsigned)destLen);
   const char *destEnd = Utf16_To_Utf8(destStart, src, src.Ptr(src.Len()), flags);
   dest.ReleaseBuf_SetEnd((unsigned)destLen);

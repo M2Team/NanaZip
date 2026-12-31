@@ -108,7 +108,7 @@ typedef struct CMtCoder_
     SRes writeRes;
     unsigned writeIndex;
     Byte ReadyBlocks[MTCODER_BLOCKS_MAX];
-    LONG numFinishedThreads;
+    LONG numWorkingThreads;
   #endif
 
   unsigned numStartedThreadsLimit;

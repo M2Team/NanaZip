@@ -250,6 +250,7 @@ void CriticalSection_Leave(CCriticalSection *cs);
 
 LONG InterlockedIncrement(LONG volatile *addend);
 LONG InterlockedDecrement(LONG volatile *addend);
+LONG InterlockedExchangeAdd(LONG volatile *addend, LONG val);
 
 #endif  // _WIN32
 

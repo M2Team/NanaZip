@@ -15,14 +15,14 @@ HRESULT FindSignatureInStream(ISequentialInStream *stream,
     const UInt64 *limit, UInt64 &resPos)
 {
   resPos = 0;
-  CByteBuffer byteBuffer2(signatureSize);
+  CByteArr byteBuffer2(signatureSize);
   RINOK(ReadStream_FALSE(stream, byteBuffer2, signatureSize))
 
   if (memcmp(byteBuffer2, signature, signatureSize) == 0)
     return S_OK;
 
   const size_t kBufferSize = 1 << 16;
-  CByteBuffer byteBuffer(kBufferSize);
+  CByteArr byteBuffer(kBufferSize);
   Byte *buffer = byteBuffer;
   size_t numPrevBytes = signatureSize - 1;
   memcpy(buffer, (const Byte *)byteBuffer2 + 1, numPrevBytes);

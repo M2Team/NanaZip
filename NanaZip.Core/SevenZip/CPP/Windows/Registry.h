@@ -55,10 +55,12 @@ public:
   LONG SetValue(LPCTSTR valueName, UInt32 value) throw();
   LONG SetValue(LPCTSTR valueName, bool value) throw();
   LONG SetValue(LPCTSTR valueName, LPCTSTR value) throw();
-  // LONG SetValue(LPCTSTR valueName, const CSysString &value);
+  LONG SetValue(LPCTSTR valueName, const CSysString &value)
+    { return SetValue(valueName, value.Ptr()); }
 #ifndef _UNICODE
   LONG SetValue(LPCWSTR name, LPCWSTR value);
-  // LONG SetValue(LPCWSTR name, const UString &value);
+  LONG SetValue(LPCWSTR name, const UString &value)
+    { return SetValue(name, value.Ptr()); }
 #endif
 
   LONG SetValue(LPCTSTR name, const void *value, UInt32 size) throw();

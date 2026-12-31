@@ -855,6 +855,7 @@ Z7_CLASS_IMP_CHandler_IInArchive_1(
   CRecordVector<CItem> _items;
   CRecordVector<CNode> _nodes;
   CRecordVector<UInt32> _nodesPos;
+  CByteVector _nodesUsed;
   CData _inodesData;
   CData _dirs;
   CRecordVector<CFrag> _frags;
@@ -908,7 +909,8 @@ Z7_CLASS_IMP_CHandler_IInArchive_1(
     return InStream_SeekSet(_stream, offset);
   }
 
-  HRESULT Decompress(ISequentialOutStream *outStream, Byte *outBuf, bool *outBufWasWritten, UInt32 *outBufWasWrittenSize,
+  HRESULT Decompress(ISequentialOutStream *outStream,
+      Byte *outBuf, bool *outBufWasWritten, UInt32 *outBufWasWrittenSize,
       UInt32 inSize, UInt32 outSizeMax);
   HRESULT ReadMetadataBlock(UInt32 &packSize);
   HRESULT ReadMetadataBlock2();
@@ -980,14 +982,13 @@ static HRESULT LzoDecode(Byte *dest, SizeT *destLen, const Byte *src, SizeT *src
   SizeT srcRem = *srcLen;
   *destLen = 0;
   *srcLen = 0;
-  const Byte *destStart = dest;
-  const Byte *srcStart = src;
-  unsigned mode = 0;
-
+  const Byte * const destStart = dest;
+  const Byte * const srcStart = src;
+  SizeT mode = 0;
   {
     if (srcRem == 0)
       return S_FALSE;
-    UInt32 b = *src;
+    SizeT b = *src;
     if (b > 17)
     {
       src++;
@@ -1008,14 +1009,14 @@ static HRESULT LzoDecode(Byte *dest, SizeT *destLen, const Byte *src, SizeT *src
   {
     if (srcRem < 3)
       return S_FALSE;
-    UInt32 b = *src++;
+    SizeT b = *src++;
     srcRem--;
-    UInt32 len, back;
+    SizeT len, back;
     
     if (b >= 64)
     {
       srcRem--;
-      back = ((b >> 2) & 7) + ((UInt32)*src++ << 3);
+      back = ((b >> 2) & 7) + ((SizeT)*src++ << 3);
       len = (b >> 5) + 1;
     }
     else if (b < 16)
@@ -1024,20 +1025,22 @@ static HRESULT LzoDecode(Byte *dest, SizeT *destLen, const Byte *src, SizeT *src
       {
         if (b == 0)
         {
-          for (b = 15;; b += 255)
+          for (b = 15;;)
           {
             if (srcRem == 0)
               return S_FALSE;
-            UInt32 b2 = *src++;
+            const SizeT b2 = *src++;
             srcRem--;
             if (b2 != 0)
             {
               b += b2;
               break;
             }
+            b += 255;
+            if (b >= (SizeT)((SizeT)0 - 255 - 3))
+              return S_FALSE;
           }
         }
-      
         b += 3;
         if (b > srcRem || b > destRem)
           return S_FALSE;
@@ -1051,7 +1054,7 @@ static HRESULT LzoDecode(Byte *dest, SizeT *destLen, const Byte *src, SizeT *src
       }
       
       srcRem--;
-      back = (b >> 2) + ((UInt32)*src++ << 2);
+      back = (b >> 2) + ((SizeT)*src++ << 2);
       len = 2;
       if (mode == 4)
       {
@@ -1061,23 +1064,26 @@ static HRESULT LzoDecode(Byte *dest, SizeT *destLen, const Byte *src, SizeT *src
     }
     else
     {
-      UInt32 bOld = b;
+      const size_t bOld = b;
       b = (b < 32 ? 7 : 31);
       len = bOld & b;
       
       if (len == 0)
       {
-        for (len = b;; len += 255)
+        for (len = b;;)
         {
           if (srcRem == 0)
             return S_FALSE;
-          UInt32 b2 = *src++;
+          const SizeT b2 = *src++;
           srcRem--;
           if (b2 != 0)
           {
             len += b2;
             break;
           }
+          len += 255;
+          if (len >= (SizeT)((SizeT)0 - 255 - 2))
+            return S_FALSE;
         }
       }
       
@@ -1085,7 +1091,7 @@ static HRESULT LzoDecode(Byte *dest, SizeT *destLen, const Byte *src, SizeT *src
       if (srcRem < 2)
         return S_FALSE;
       b = *src;
-      back = (b >> 2) + ((UInt32)src[1] << 6);
+      back = (b >> 2) + ((SizeT)src[1] << 6);
       src += 2;
       srcRem -= 2;
       if (bOld < 32)
@@ -1105,14 +1111,10 @@ static HRESULT LzoDecode(Byte *dest, SizeT *destLen, const Byte *src, SizeT *src
     if (len > destRem || (size_t)(dest - destStart) < back)
       return S_FALSE;
     destRem -= len;
-    Byte *destTemp = dest - back;
-    dest += len;
+    const Byte *from = dest - back;
     
     do
-    {
-      *(destTemp + back) = *destTemp;
-      destTemp++;
-    }
+      *dest++ = *from++;
     while (--len);
     
     b &= 3;
@@ -1152,7 +1154,11 @@ static HRESULT Lz4Decode(Byte *dest, SizeT *destLen, const Byte *src, SizeT *src
 }
 // **************** 7-Zip ZS Modification End ****************
 
-HRESULT CHandler::Decompress(ISequentialOutStream *outStream, Byte *outBuf, bool *outBufWasWritten, UInt32 *outBufWasWrittenSize, UInt32 inSize, UInt32 outSizeMax)
+HRESULT CHandler::Decompress(ISequentialOutStream *outStream,
+    Byte * const outBuf,
+    bool * const outBufWasWritten,
+    UInt32 * const outBufWasWrittenSize,
+    UInt32 inSize, const UInt32 outSizeMax)
 {
   if (outBuf)
   {
@@ -1322,6 +1328,8 @@ HRESULT CHandler::Decompress(ISequentialOutStream *outStream, Byte *outBuf, bool
       SRes sres;
       for (;;)
       {
+        const size_t inPos = state.inPos;
+        const size_t winPos = state.winPos;
         sres = ZstdDec_Decode(_zstd, &state);
         if (sres != SZ_OK)
           break;
@@ -1329,8 +1337,8 @@ HRESULT CHandler::Decompress(ISequentialOutStream *outStream, Byte *outBuf, bool
             && (state.status == ZSTD_STATUS_NEEDS_MORE_INPUT ||
                 state.status == ZSTD_STATUS_FINISHED_FRAME))
           break;
-        // sres = sres;
-        // break; // for debug
+        if (state.inPos == inPos && state.winPos == winPos)
+          break;
       }
 
       CZstdDecResInfo info;
@@ -1468,7 +1476,8 @@ struct CTempItem
   UInt16 Type;
 };
   
-HRESULT CHandler::OpenDir(int parent, UInt32 startBlock, UInt32 offset, unsigned level, int &nodeIndex)
+HRESULT CHandler::OpenDir(const int parent, const UInt32 startBlock,
+    const UInt32 offset, const unsigned level, int &nodeIndex)
 {
   if (level > kNumDirLevelsMax)
     return S_FALSE;
@@ -1487,6 +1496,11 @@ HRESULT CHandler::OpenDir(int parent, UInt32 startBlock, UInt32 offset, unsigned
   const CNode &n = _nodes[nodeIndex];
   if (!n.IsDir())
     return S_OK;
+
+  if (_nodesUsed[nodeIndex])
+    return S_FALSE;
+  _nodesUsed[nodeIndex] = 1;
+
   if ((UInt32)n.StartBlock != n.StartBlock)
     return S_FALSE;
   blockIndex = _dirs.PackPos.FindInSorted((UInt32)n.StartBlock);
@@ -1691,7 +1705,7 @@ HRESULT CHandler::Open2(IInStream *inStream)
     const unsigned fragPtrsInBlockLog = kMetadataBlockSizeLog - (3 + bigFrag);
     const UInt32 numBlocks = (_h.NumFrags + (1 << fragPtrsInBlockLog) - 1) >> fragPtrsInBlockLog;
     const size_t numBlocksBytes = (size_t)numBlocks << (2 + bigFrag);
-    CByteBuffer data(numBlocksBytes);
+    CByteArr data(numBlocksBytes);
     RINOK(Seek2(_h.FragTable))
     RINOK(ReadStream_FALSE(inStream, data, numBlocksBytes))
     const bool be = _h.be;
@@ -1744,6 +1758,9 @@ HRESULT CHandler::Open2(IInStream *inStream)
       return S_FALSE;
     _nodesPos.ClearAndReserve(_h.NumInodes);
     _nodes.ClearAndReserve(_h.NumInodes);
+    _nodesUsed.ClearAndSetSize(_h.NumInodes);
+    memset(_nodesUsed.NonConstData(), 0, _h.NumInodes);
+
     UInt32 pos = 0;
     for (UInt32 i = 0; i < _h.NumInodes; i++)
     {
@@ -1782,7 +1799,7 @@ HRESULT CHandler::Open2(IInStream *inStream)
 
     const UInt32 numBlocks = (size + kMetadataBlockSize - 1) / kMetadataBlockSize;
     const UInt32 numBlocksBytes = numBlocks << 3;
-    CByteBuffer data(numBlocksBytes);
+    CByteArr data(numBlocksBytes);
     RINOK(Seek2(_h.UidTable))
     RINOK(ReadStream_FALSE(inStream, data, numBlocksBytes))
 
@@ -1902,6 +1919,7 @@ Z7_COM7F_IMF(CHandler::Close())
   _items.Clear();
   _nodes.Clear();
   _nodesPos.Clear();
+  _nodesUsed.Clear();
   _frags.Clear();
   _inodesData.Clear();
   _dirs.Clear();
@@ -1986,16 +2004,14 @@ bool CHandler::GetPackSize(unsigned index, UInt64 &totalPack, bool fillOffsets)
 
     if (node.ThereAreFrags())
     {
-      if (node.Frag >= (UInt32)_frags.Size())
+      if (node.Frag >= _frags.Size())
         return false;
       const CFrag &frag = _frags[node.Frag];
+      const UInt32 size = GET_COMPRESSED_BLOCK_SIZE(frag.Size);
+      if (size > _h.BlockSize)
+        return false;
       if (node.Offset == 0)
-      {
-        UInt32 size = GET_COMPRESSED_BLOCK_SIZE(frag.Size);
-        if (size > _h.BlockSize)
-          return false;
         totalPack += size;
-      }
     }
   }
   return true;
@@ -2232,6 +2248,9 @@ HRESULT CHandler::ReadBlock(UInt64 blockIndex, Byte *dest, size_t blockSize)
    */
   // **************** 7-Zip ZS Modification End ****************
 
+  if (packBlockSize > _h.BlockSize)
+    return S_FALSE;
+
   if (packBlockSize == 0)
   {
     // sparse file ???
@@ -2260,8 +2279,6 @@ HRESULT CHandler::ReadBlock(UInt64 blockIndex, Byte *dest, size_t blockSize)
     }
     else
     {
-      if (packBlockSize > _h.BlockSize)
-        return S_FALSE;
       RINOK(ReadStream_FALSE(_limitedInStream, _cachedBlock, packBlockSize))
       _cachedUnpackBlockSize = packBlockSize;
     }
