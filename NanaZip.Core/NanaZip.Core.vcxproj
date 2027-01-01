@@ -47,7 +47,7 @@
     <None Include="SevenZip\ASM\x86\XzCrc64Opt.asm" />
     <None Include="SevenZip\CPP\7zip\Archive\Archive2.def" />
     <None Include="SevenZip\C\7zCrcOpt.c" />
-    <None Include="SevenZip\C\AesOpt.c" /> 
+    <None Include="SevenZip\C\AesOpt.c" />
     <None Include="SevenZip\C\Sha1Opt.c" />
     <None Include="SevenZip\C\Sha256Opt.c" />
     <None Include="SevenZip\C\XzCrc64Opt.c" />
@@ -97,6 +97,7 @@
     <ClCompile Include="SevenZip\CPP\7zip\Archive\Common\MultiStream.cpp" />
     <ClCompile Include="SevenZip\CPP\7zip\Archive\Common\OutStreamWithCRC.cpp" />
     <ClCompile Include="SevenZip\CPP\7zip\Archive\Common\OutStreamWithSha1.cpp" />
+    <ClCompile Include="SevenZip\CPP\7zip\Archive\ComMsiFiles.cpp" />
     <ClCompile Include="SevenZip\CPP\7zip\Archive\CpioHandler.cpp" />
     <ClCompile Include="SevenZip\CPP\7zip\Archive\CramfsHandler.cpp" />
     <ClCompile Include="SevenZip\CPP\7zip\Archive\DllExports2.cpp" />
@@ -342,6 +343,7 @@
     <ClInclude Include="SevenZip\CPP\7zip\Archive\7z\StdAfx.h" />
     <ClInclude Include="SevenZip\CPP\7zip\Archive\Cab\CabBlockInStream.h" />
     <ClInclude Include="SevenZip\CPP\7zip\Archive\Cab\CabHandler.h" />
+	<ClInclude Include="SevenZip\CPP\7zip\Archive\ComMsiFiles.h" />
     <ClInclude Include="SevenZip\CPP\7zip\Archive\Cab\CabHeader.h" />
     <ClInclude Include="SevenZip\CPP\7zip\Archive\Cab\CabIn.h" />
     <ClInclude Include="SevenZip\CPP\7zip\Archive\Cab\CabItem.h" />
